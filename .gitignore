@@ -11,3 +11,4 @@ spike/chain/simd-*
 site/
 .cloudflare/
 .wrangler/
+__pycache__/
