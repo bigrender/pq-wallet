@@ -1,16 +1,34 @@
-// Browser wallet: create / restore / unlock, show address and balance, review and send.
-// The phrase is kept only encrypted (src/vault.js) in localStorage; the key lives in memory while unlocked.
+// Browser wallet: create / restore / unlock, show addresses and balances, review and send.
+// One phrase, two post-quantum accounts: ML-DSA-65 on the Cosmos testnet, an ML-DSA-44 vault on Base Sepolia.
+// The phrase is kept only encrypted (src/vault.js) in localStorage; keys live in memory while unlocked.
 import { account, newMnemonic, isMnemonic, sendDoc, signTx, rest, looksAlike, isAddress } from '../src/cosmos.js';
+import { evmAccount, pkBlob, vaultAddress, executeDigest, erc20Transfer, isAddress as isEvmAddress, checksum, rpc as evmRpc } from '../src/evm.js';
 import { seal, open } from '../src/vault.js';
 
 // On localhost: the chain from spike/chain/init.sh. Anywhere else: the public testnet (fee = 400k gas x 0.01stake).
 const NET = location.hostname === 'localhost'
   ? { name: 'Local test chain', api: 'http://localhost:1317', prefix: 'cosmos', denom: 'stake', fee: '0', faucet: '' }
   : { name: 'pqnet-1 · post-quantum testnet', api: 'https://testnet-api.shieldagent.net', prefix: 'cosmos', denom: 'stake', fee: '4000', faucet: 'https://testnet-api.shieldagent.net/faucet' };
+// On localhost: anvil + `forge script script/Deploy.s.sol` (fixed addresses) and testnet/base-relay.mjs on 1319.
+const BASE = location.hostname === 'localhost'
+  ? { name: 'Local EVM chain', chainId: 31337n, rpc: 'http://localhost:8546', relay: 'http://localhost:1319/base', explorer: '',
+      factory: '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0', verifier: '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
+      tokens: { tUSDC: '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9', tUSDT: '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9' } }
+  : { name: 'Base Sepolia', chainId: 84532n, rpc: 'https://sepolia.base.org', relay: 'https://testnet-api.shieldagent.net/base', explorer: 'https://sepolia.basescan.org/tx/',
+      factory: '', verifier: '', tokens: { tUSDC: '', tUSDT: '' } }; // filled in after the Base Sepolia deployment
+const ASSETS = { stake: { chain: 'cosmos' }, ETH: { chain: 'base', dec: 18 }, tUSDC: { chain: 'base', dec: 6 }, tUSDT: { chain: 'base', dec: 6 } };
 const KEY = 'pqw.vault', SEEN = 'pqw.recipients', IDLE_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
-const api = rest(NET.api);
-let acc = null, pending = null, idle = 0, fresh = '';
+const api = rest(NET.api), evmApi = evmRpc(BASE.rpc);
+let acc = null, evmAcc = null, blob = null, vault = '', pending = null, idle = 0, fresh = '';
+const hex = (b) => '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const units = (s, dec) => { // "1.5" -> 1500000n for 6 decimals; null if not a positive amount with at most `dec` decimals
+  const m = /^([0-9]+)(?:\.([0-9]+))?$/.exec(s);
+  if (!m || (m[2] || '').length > dec) return null;
+  const v = BigInt(m[1] + (m[2] || '').padEnd(dec, '0'));
+  return v > 0n ? v : null;
+};
+const fmt = (v, dec) => { const s = v.toString().padStart(dec + 1, '0'); const f = s.slice(-dec).replace(/0+$/, ''); return s.slice(0, -dec) + (f ? '.' + f : ''); };
 
 function show(id) {
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
@@ -19,10 +37,10 @@ function show(id) {
 const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
 const seen = () => JSON.parse(localStorage.getItem(SEEN) || '[]');
 // first and last 6 characters in bold: the parts a hurried reader checks
-const marked = (a) => { const p = NET.prefix.length + 1; return `${a.slice(0, p)}<b>${a.slice(p, p + 6)}</b>${a.slice(p + 6, -6)}<b>${a.slice(-6)}</b>`; };
+const marked = (a) => { const p = a.startsWith('0x') ? 2 : NET.prefix.length + 1; return `${a.slice(0, p)}<b>${a.slice(p, p + 6)}</b>${a.slice(p + 6, -6)}<b>${a.slice(-6)}</b>`; };
 
 function lock() {
-  acc?.wipe(); acc = null; pending = null;
+  acc?.wipe(); evmAcc?.wipe(); acc = null; evmAcc = null; blob = null; pending = null;
   show(localStorage.getItem(KEY) ? 'unlock' : 'intro');
 }
 const poke = () => { clearTimeout(idle); if (acc) idle = setTimeout(lock, IDLE_MS); };
@@ -41,7 +59,24 @@ function enter(words) {
   fresh = '';
   $('words').textContent = ''; $('r-words').value = ''; for (const i of document.querySelectorAll('input[type=password]')) i.value = '';
   $('addr').textContent = acc.address;
-  show('main'); poke(); balance();
+  if (BASE.factory) {
+    evmAcc = evmAccount(words);
+    blob = pkBlob(evmAcc.publicKey);
+    vault = vaultAddress({ factory: BASE.factory, verifier: BASE.verifier, blob }).vault;
+    $('vault').textContent = vault;
+  }
+  show('main'); poke(); balance(); baseBalance();
+}
+
+async function baseBalance() {
+  if (!evmAcc) return;
+  $('b-bal').textContent = '…';
+  try {
+    const [eth, usdc, usdt, live] = await Promise.all([evmApi.balance(vault), evmApi.tokenBalance(BASE.tokens.tUSDC, vault),
+      evmApi.tokenBalance(BASE.tokens.tUSDT, vault), evmApi.deployed(vault)]);
+    $('b-bal').textContent = `${fmt(eth, 18)} ETH · ${fmt(usdc, 6)} tUSDC · ${fmt(usdt, 6)} tUSDT`;
+    $('b-state').textContent = live ? 'Vault contract deployed.' : 'Not deployed yet. It can already receive; it is deployed with your first send, and the relayer pays.';
+  } catch { $('b-bal').textContent = 'Network unreachable'; }
 }
 
 async function balance() {
@@ -52,7 +87,11 @@ async function balance() {
   } catch { $('bal').textContent = 'Network unreachable'; }
 }
 
-$('net').textContent = NET.name;
+$('net').textContent = BASE.factory ? `${NET.name} · ${BASE.name}` : NET.name;
+$('base').hidden = !BASE.factory;
+$('asset').replaceChildren(...Object.keys(ASSETS).filter((k) => BASE.factory || ASSETS[k].chain === 'cosmos').map((k) =>
+  Object.assign(document.createElement('option'), { value: k, textContent: `${k} · ${ASSETS[k].chain === 'cosmos' ? NET.name : BASE.name}` })));
+$('asset').onchange = () => ($('to').placeholder = ASSETS[$('asset').value].chain === 'base' ? '0x…' : `${NET.prefix}1…`);
 $('go-create').onclick = () => {
   fresh = newMnemonic();
   $('words').replaceChildren(...fresh.split(' ').map((w) => Object.assign(document.createElement('li'), { textContent: w })));
@@ -61,7 +100,7 @@ $('go-create').onclick = () => {
 $('go-restore').onclick = () => show('restore');
 $('wrote').onchange = () => ($('c-err').textContent = '');
 for (const b of document.querySelectorAll('.back')) b.onclick = () => { fresh = ''; $('words').textContent = ''; show('intro'); };
-for (const b of document.querySelectorAll('.back-main')) b.onclick = () => { pending = null; show('main'); balance(); };
+for (const b of document.querySelectorAll('.back-main')) b.onclick = () => { pending = null; show('main'); balance(); baseBalance(); };
 
 $('c-save').onclick = (e) => busy(e.target, async () => {
   if (!$('wrote').checked) return ($('c-err').textContent = 'Write the 24 words on paper first.');
@@ -90,10 +129,52 @@ $('faucet').onclick = (e) => busy(e.target, async () => {
   } catch { $('f-msg').textContent = 'Faucet unreachable.'; }
 });
 $('refresh').onclick = balance;
+$('b-copy').onclick = () => navigator.clipboard.writeText(vault);
+$('b-refresh').onclick = baseBalance;
+$('b-faucet').onclick = (e) => busy(e.target, async () => {
+  $('b-msg').textContent = 'Asking the relayer…';
+  try {
+    const r = await fetch(`${BASE.relay}/faucet`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: vault }) });
+    const j = await r.json();
+    $('b-msg').textContent = j.txhash ? `Sent ${j.amount}. It shows up in a few seconds.` : j.error || `Relayer error ${r.status}`;
+    if (j.txhash) setTimeout(baseBalance, 5000);
+  } catch { $('b-msg').textContent = 'Relayer unreachable.'; }
+});
 $('lock').onclick = lock;
 
+function twinWarning(twin) {
+  $('lookalike').hidden = !twin;
+  if (twin) $('lookalike').innerHTML = `<strong>This address looks like one you sent to before, but it is different.</strong><br>Before: <span class="addr">${marked(twin)}</span><br>Scammers send tiny transfers from lookalike addresses so you copy theirs from your history.`;
+}
+
+async function reviewBase(asset, to, amount) {
+  if (!isEvmAddress(to)) return ($('s-err').textContent = 'Not a valid 0x… address (check every character).');
+  const value = units(amount, ASSETS[asset].dec);
+  if (value === null) return ($('s-err').textContent = `Enter an amount, at most ${ASSETS[asset].dec} decimals.`);
+  to = checksum(to);
+  if (to === vault) return ($('s-err').textContent = 'That is your own address.');
+  let chainId, live, nonce;
+  try {
+    [chainId, live] = await Promise.all([evmApi.chainId(), evmApi.deployed(vault)]);
+    nonce = live ? await evmApi.nonce(vault) : 0n;
+  } catch { return ($('s-err').textContent = 'Network unreachable.'); }
+  if (chainId !== BASE.chainId) return ($('s-err').textContent = 'The network answered with another chain id. Not signing.');
+  const token = BASE.tokens[asset];
+  pending = { chain: 'base', to, target: token || to, value: token ? 0n : value, data: token ? erc20Transfer(to, value) : new Uint8Array(0),
+    chainId, live, nonce, deadline: BigInt(Math.floor(Date.now() / 1000) + 600) };
+  const low = to.toLowerCase();
+  twinWarning(seen().find((s) => s.startsWith('0x') && s.toLowerCase() !== low && s.slice(2, 6).toLowerCase() === low.slice(2, 6) && s.slice(-4).toLowerCase() === low.slice(-4)));
+  $('v-to').innerHTML = marked(to);
+  $('v-amount').textContent = `${amount} ${asset}`;
+  $('v-fee').textContent = 'Paid by the ShieldAgent relayer (testnet). It can only submit what you signed.';
+  $('v-chain').textContent = `${BASE.name} (chain id ${chainId})`;
+  $('v-sig').textContent = 'ML-DSA-44, 2,420 bytes, made in this browser, checked by your vault contract';
+  show('review');
+}
+
 $('review-go').onclick = (e) => busy(e.target, async () => {
-  const to = $('to').value.trim(), amount = $('amount').value.trim();
+  const to = $('to').value.trim(), amount = $('amount').value.trim(), asset = $('asset').value;
+  if (ASSETS[asset].chain === 'base') return reviewBase(asset, to, amount);
   if (!isAddress(to, NET.prefix)) return ($('s-err').textContent = `Not a valid ${NET.prefix}1… address (check every character).`);
   if (!/^[1-9][0-9]*$/.test(amount)) return ($('s-err').textContent = 'Enter a whole number.');
   if (to === acc.address) return ($('s-err').textContent = 'That is your own address.');
@@ -103,13 +184,12 @@ $('review-go').onclick = (e) => busy(e.target, async () => {
   if (!info) return ($('s-err').textContent = 'This address has no funds on the chain yet.');
   pending = sendDoc({ acc, to, amount, denom: NET.denom, chainId, accountNumber: info.account_number, sequence: info.sequence, feeAmount: NET.fee });
   pending.to = to;
-  const twin = seen().find((s) => looksAlike(s, to, `${NET.prefix}1`));
-  $('lookalike').hidden = !twin;
-  if (twin) $('lookalike').innerHTML = `<strong>This address looks like one you sent to before, but it is different.</strong><br>Before: <span class="addr">${marked(twin)}</span><br>Scammers send tiny transfers from lookalike addresses so you copy theirs from your history.`;
+  twinWarning(seen().find((s) => looksAlike(s, to, `${NET.prefix}1`)));
   $('v-to').innerHTML = marked(to);
   $('v-amount').textContent = `${amount} ${NET.denom}`;
   $('v-fee').textContent = `${NET.fee} ${NET.denom}`;
   $('v-chain').textContent = chainId;
+  $('v-sig').textContent = 'ML-DSA-65, 3,309 bytes, made in this browser';
   show('review');
 });
 
@@ -121,6 +201,24 @@ $('sign').onclick = (e) => busy(e.target, async () => {
     return tr;
   }));
   try {
+    if (pending.chain === 'base') {
+      const p = pending;
+      pending = null;
+      const signature = evmAcc.sign(executeDigest({ chainId: p.chainId, vault, nonce: p.nonce, to: p.target, value: p.value, data: p.data, deadline: p.deadline }));
+      const r = await fetch(`${BASE.relay}/relay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+        vault, blob: p.live ? undefined : hex(blob), to: p.target, value: String(p.value), data: hex(p.data), deadline: String(p.deadline), signature: hex(signature) }) });
+      const j = await r.json();
+      if (!j.txhash) throw new Error(j.error || `Relayer error ${r.status}`);
+      let rc = null;
+      for (let i = 0; i < 30 && !rc; i++) { await new Promise((ok) => setTimeout(ok, 1000)); rc = await evmApi.call('eth_getTransactionReceipt', [j.txhash]); }
+      if (!rc) throw new Error(`Sent but not seen in a block yet. Hash ${j.txhash}`);
+      if (rc.status !== '0x1') throw new Error(`The vault refused it. Hash ${j.txhash}`);
+      localStorage.setItem(SEEN, JSON.stringify([...new Set([to, ...seen()])].slice(0, 50)));
+      $('res-title').textContent = 'Sent with a post-quantum signature';
+      facts([['Transaction', BASE.explorer ? BASE.explorer + j.txhash : j.txhash], ['Block', String(BigInt(rc.blockNumber))], ['Gas used', String(BigInt(rc.gasUsed))],
+        ['Signature', 'ML-DSA-44, 2,420 bytes'], ...(j.deployTx ? [['Vault deployed', j.deployTx]] : [])]);
+      return show('result');
+    }
     const tx = signTx(acc, pending);
     pending = null;
     const res = await api.broadcast(tx);

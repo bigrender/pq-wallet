@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 https://testnet-api.shieldagent.net; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 http://localhost:8546 http://localhost:1319 https://testnet-api.shieldagent.net https://sepolia.base.org; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Post-quantum wallet · ShieldAgent</title>
 <link rel="icon" href="data:,">
@@ -17,12 +17,12 @@
 <main>
 
 <section id="intro" hidden>
-  <h1>A Cosmos wallet that signs with ML-DSA-65</h1>
-  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). This wallet makes them in your browser, and your keys never leave this page. On this testnet even the validator signs every block with ML-DSA-65.</p>
+  <h1>A wallet that signs with post-quantum keys</h1>
+  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). On Base, your coins sit in a vault contract that moves them only with an ML-DSA-44 signature. This wallet makes both from one recovery phrase, in your browser, and your keys never leave this page. On our Cosmos testnet even the validator signs every block with ML-DSA-65.</p>
   <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
   <div class="two">
-    <div class="tile"><h2>What ML-DSA-65 protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
-    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li></ul></div>
+    <div class="tile"><h2>What ML-DSA protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
+    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li><li>Bugs in the Base vault contract or its verifier: neither is audited yet.</li></ul></div>
   </div>
   <div class="row"><button id="go-create" class="primary">Create a wallet</button><button id="go-restore">Restore from phrase</button></div>
 </section>
@@ -57,17 +57,28 @@
 
 <section id="main" hidden>
   <div class="tile">
-    <p class="label">Address <span class="badge">ML-DSA-65 · post-quantum</span></p>
+    <p class="label">Cosmos address <span class="badge">ML-DSA-65 · post-quantum</span></p>
     <p class="addr" id="addr"></p>
     <div class="row"><button id="copy">Copy address</button><button id="refresh">Refresh</button><button id="faucet">Get test coins</button><button id="lock" class="quiet">Lock</button></div>
     <p class="muted" id="f-msg"></p>
     <p class="label">Balance</p>
     <p class="big" id="bal">…</p>
   </div>
+  <div class="tile" id="base" hidden>
+    <p class="label">Base vault <span class="badge">ML-DSA-44 · post-quantum</span></p>
+    <p class="addr" id="vault"></p>
+    <p class="muted" id="b-state"></p>
+    <div class="row"><button id="b-copy">Copy address</button><button id="b-refresh">Refresh</button><button id="b-faucet">Get test tokens</button></div>
+    <p class="muted" id="b-msg"></p>
+    <p class="label">Balance</p>
+    <p class="big" id="b-bal">…</p>
+    <p class="muted">A contract that holds ETH and tokens and moves them only with your ML-DSA-44 signature. Send only test assets on this network to it.</p>
+  </div>
   <div class="tile">
     <h2>Send</h2>
+    <label>Asset<select id="asset"></select></label>
     <label>To<input id="to" autocomplete="off" spellcheck="false" placeholder="cosmos1…"></label>
-    <label>Amount<input id="amount" inputmode="numeric" placeholder="1000"></label>
+    <label>Amount<input id="amount" inputmode="decimal" placeholder="1000"></label>
     <p class="err" id="s-err"></p>
     <button id="review-go" class="primary">Review</button>
   </div>
@@ -81,7 +92,7 @@
     <tr><th>Amount</th><td id="v-amount"></td></tr>
     <tr><th>Fee</th><td id="v-fee"></td></tr>
     <tr><th>Network</th><td id="v-chain"></td></tr>
-    <tr><th>Signature</th><td>ML-DSA-65, 3,309 bytes, made in this browser</td></tr>
+    <tr><th>Signature</th><td id="v-sig"></td></tr>
   </table>
   <div class="row"><button id="sign" class="primary">Sign and send</button><button class="back-main">Back</button></div>
 </section>

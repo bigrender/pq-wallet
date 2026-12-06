@@ -1,15 +1,14 @@
 // End to end on a local anvil chain: deploy verifier + factory + test tokens, derive an ML-DSA-44
 // account in JS, fund its vault before it exists, then deploy it and send ETH and tUSDT with
 // signatures made in JS. Needs foundry (anvil, forge) and python3.  node test/evm-e2e.mjs
-import { spawn, execFileSync } from 'node:child_process';
+import { startEvm, startRelayer, FUNDER } from './evm-local.mjs';
 import assert from 'node:assert/strict';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import * as evm from '../src/evm.js';
 
 const PORT = 8546, URL = `http://127.0.0.1:${PORT}`;
-const PATH = `${process.env.HOME}/.foundry/bin:${process.env.PATH}`; // CI puts foundry on PATH already
-const [FUNDER, RELAYER] = ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', '0x70997970C51812dc3A010C7d01b50e0d17dc79C8']; // anvil's public test accounts
+const RELAYER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'; // anvil's public test account #1
 const BOB = '0x000000000000000000000000000000000000b0b0';
 const WORDS = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art';
 const hex = (b) => '0x' + bytesToHex(b);
@@ -19,15 +18,10 @@ const mint = (to, amount) => { // TestToken.mint(to, amount): transfer's argumen
   return d;
 };
 
-const anvil = spawn('anvil', ['--port', String(PORT), '--silent', '--code-size-limit', '24576'], { env: { ...process.env, PATH } });
+const evmStack = await startEvm(PORT);
 try {
   const rpc = evm.rpc(URL);
-  for (let i = 0; ; i++) { try { await rpc.chainId(); break; } catch { if (i > 50) throw new Error('anvil did not start'); await new Promise((r) => setTimeout(r, 100)); } }
-
-  const out = execFileSync('forge', ['script', 'script/Deploy.s.sol', '--rpc-url', URL, '--broadcast', '--unlocked', '--sender', FUNDER],
-    { cwd: new globalThis.URL('../evm/', import.meta.url).pathname, env: { ...process.env, PATH } }).toString();
-  const at = Object.fromEntries([...out.matchAll(/^\s+(helper|verifier|factory|tUSDC|tUSDT) (0x[0-9a-fA-F]{40})$/gm)].map((m) => [m[1], m[2]]));
-  assert.equal(Object.keys(at).length, 5, 'deploy script printed 5 addresses');
+  const { at } = evmStack;
 
   const send = async (from, to, data = new Uint8Array(0), value = 0n, gas = 10_000_000n) => {
     const tx = await rpc.call('eth_sendTransaction', [{ from, to, data: hex(data), value: '0x' + value.toString(16), gas: '0x' + gas.toString(16) }]);
@@ -86,8 +80,41 @@ try {
   assert.equal(bad.status, '0x0', 'tampered signature must fail');
   assert.equal(await rpc.tokenBalance(at.tUSDT, BOB), 123_450_000n);
 
+  // 6. the same through testnet/base-relay.mjs, as the wallet does it: faucet, then deploy + send in one request
+  const relayer = await startRelayer(evmStack, 18319);
+  try {
+    const post = async (path, body) => (await fetch(`http://127.0.0.1:18319${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+    const acc2 = evm.evmAccount(WORDS, { index: 1 });
+    const blob2 = evm.pkBlob(acc2.publicKey);
+    const v2 = evm.vaultAddress({ factory: at.factory, verifier: at.verifier, blob: blob2 }).vault;
+    const f = await post('/base/faucet', { address: v2 });
+    assert.ok(f.txhash, JSON.stringify(f));
+    assert.match((await post('/base/faucet', { address: v2 })).error, /already/);
+    for (let i = 0; i < 50 && (await rpc.tokenBalance(at.tUSDC, v2)) === 0n; i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(await rpc.tokenBalance(at.tUSDC, v2), 100_000_000n);
+
+    const viaRelay = async (data, withBlob) => {
+      const nonce = (await rpc.deployed(v2)) ? await rpc.nonce(v2) : 0n;
+      const signature = acc2.sign(evm.executeDigest({ chainId, vault: v2, nonce, to: at.tUSDC, value: 0n, data, deadline }));
+      return post('/base/relay', { vault: v2, blob: withBlob ? hex(blob2) : undefined, to: at.tUSDC, value: '0', data: hex(data), deadline: String(deadline), signature: hex(signature) });
+    };
+    const first = await viaRelay(evm.erc20Transfer(BOB, 25_000_000n), true);
+    assert.ok(first.deployTx && first.txhash, JSON.stringify(first));
+    for (let i = 0; i < 50 && (await rpc.tokenBalance(at.tUSDC, BOB)) === 0n; i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(await rpc.tokenBalance(at.tUSDC, BOB), 25_000_000n, 'first send via relayer, vault deployed on the way');
+    const second = await viaRelay(evm.erc20Transfer(BOB, 5_000_000n), false);
+    assert.ok(second.txhash && !second.deployTx, JSON.stringify(second));
+    for (let i = 0; i < 50 && (await rpc.tokenBalance(at.tUSDC, BOB)) === 25_000_000n; i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(await rpc.tokenBalance(at.tUSDC, BOB), 30_000_000n);
+    const tooMuch = await viaRelay(evm.erc20Transfer(BOB, 999_000_000n), false); // reverts in the dry run, costs no gas
+    assert.match(tooMuch.error, /revert|balance/i, JSON.stringify(tooMuch));
+    console.log('ok  relayer: faucet, deploy + send in one request, second send, failing call refused before sending');
+  } finally {
+    relayer.stop();
+  }
+
   console.log(`ok  vault ${vault}`);
   console.log(`    deploy (key blob + vault) ${dep.gas} gas, ETH send ${r1.gas} gas, tUSDT send ${r2.gas} gas`);
 } finally {
-  anvil.kill();
+  evmStack.stop();
 }

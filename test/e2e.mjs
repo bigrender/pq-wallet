@@ -1,8 +1,16 @@
-// Real Chrome against the built wallet and the local v0.55.2 chain:
-// create shows 24 words; restore the funded test phrase; send; the chain includes it.
-// Needs: python3 -m http.server 8815 -d web   and the chain from spike/chain/init.sh
+// Real Chrome against the built wallet, the local v0.55.2 chain and a local EVM chain with the relayer:
+// create shows 24 words; restore the funded test phrase; send on Cosmos; get test tokens and send tUSDC
+// from the Base vault (deployed on the way). Needs: python3 -m http.server 8815 -d web, the chain from
+// spike/chain/init.sh, and foundry (anvil and the relayer are started here on 8546 and 1319).
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { startEvm, startRelayer } from './evm-local.mjs';
+import { evmAccount, pkBlob, vaultAddress } from '../src/evm.js';
+
+const evmStack = await startEvm(8546);
+const relayer = await startRelayer(evmStack, 1319);
+process.on('exit', () => { relayer.stop(); evmStack.stop(); });
+assert.equal(evmStack.at.factory, '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0', 'web/app.js expects the factory at this address on a fresh anvil');
 
 const URL = 'http://localhost:8815/';
 const VAL = process.env.TO || 'cosmos16jcjl6d73dnv3sk7qwdl05qs3d6sjmazk5lsun';
@@ -69,6 +77,34 @@ assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum sig
 await page.click('#result .back-main');
 await page.waitForFunction((b) => /\d+ stake/.test(document.getElementById('bal').textContent) && document.getElementById('bal').textContent !== b, before, { timeout: 15000 });
 await page.screenshot({ path: '/tmp/pqw-3-main.png', fullPage: true });
+
+// Base vault: the address JS derives, test tokens from the relayer, a tUSDC send that deploys the vault on the way
+const MN = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+const { factory, verifier } = evmStack.at;
+assert.equal(await page.textContent('#vault'), vaultAddress({ factory, verifier, blob: pkBlob(evmAccount(MN).publicKey) }).vault);
+await page.waitForFunction(() => /Not deployed yet/.test(document.getElementById('b-state').textContent));
+await page.click('#b-faucet');
+await page.waitForFunction(() => /100 tUSDC · 100 tUSDT/.test(document.getElementById('b-bal').textContent), null, { timeout: 20000 });
+await page.selectOption('#asset', 'tUSDC');
+await page.fill('#to', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD'); await page.fill('#amount', '12.5'); // last letter's case breaks the checksum
+await page.click('#review-go');
+assert.match(await page.textContent('#s-err'), /Not a valid 0x/);
+await page.fill('#to', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
+await page.click('#review-go');
+await page.waitForSelector('#review:not([hidden])');
+assert.match(await page.textContent('#v-sig'), /ML-DSA-44/);
+assert.equal(await page.textContent('#v-amount'), '12.5 tUSDC');
+await page.screenshot({ path: '/tmp/pqw-6-base-review.png', fullPage: true });
+await page.click('#sign');
+await page.waitForSelector('#result:not([hidden])', { timeout: 60000 });
+assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum signature', await page.textContent('#res-facts'));
+assert.match(await page.textContent('#res-facts'), /Vault deployed/);
+await page.screenshot({ path: '/tmp/pqw-7-base-result.png', fullPage: true });
+await page.click('#result .back-main');
+await page.waitForFunction(() => /87\.5 tUSDC/.test(document.getElementById('b-bal').textContent) && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
+await page.screenshot({ path: '/tmp/pqw-8-base-main.png', fullPage: true });
+
 assert.deepEqual(errors, []);
-console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')})`);
+console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')}; Base: ${await page.textContent('#b-bal')})`);
 await browser.close();
+relayer.stop(); evmStack.stop(); // their pipes would keep node running

@@ -22,8 +22,8 @@ button.quiet { border-color: transparent; color: var(--muted); }
 button:disabled { opacity: .5; cursor: wait; }
 label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
 label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
-input, textarea { font: inherit; color: var(--ink); background: #111214; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; width: 100%; }
-input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input, textarea, select { font: inherit; color: var(--ink); background: #111214; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; width: 100%; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .words { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; list-style-position: inside; background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 16px; font-family: ui-monospace, Menlo, monospace; }
 @media (max-width: 640px) { .words { grid-template-columns: repeat(2, 1fr); } }
 .label { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
