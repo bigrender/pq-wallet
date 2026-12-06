@@ -1,0 +1,74 @@
+// Real Chrome against the built wallet and the local v0.55.2 chain:
+// create shows 24 words; restore the funded test phrase; send; the chain includes it.
+// Needs: python3 -m http.server 8815 -d web   and the chain from spike/chain/init.sh
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const URL = 'http://localhost:8815/';
+const VAL = process.env.TO || 'cosmos16jcjl6d73dnv3sk7qwdl05qs3d6sjmazk5lsun';
+const browser = await chromium.launch({ channel: 'chrome' });
+const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+// the chain answers 404 while a sent tx is not yet in a block; that is expected. A missing wallet file is not.
+page.on('response', (r) => r.status() >= 400 && r.url().startsWith(URL) && errors.push(`${r.status()} ${r.url()}`));
+page.on('console', (m) => m.type() === 'error' && !m.text().includes('Failed to load resource') && errors.push(m.text()));
+await page.goto(URL);
+// exactly one screen must be visible at a time (a CSS rule once overrode [hidden] and showed all of them)
+const onlyVisible = async (id) => {
+  const vis = await page.evaluate(() => [...document.querySelectorAll('main > section')].filter((s) => s.offsetParent !== null).map((s) => s.id));
+  assert.deepEqual(vis, [id]);
+};
+await onlyVisible('intro');
+await page.screenshot({ path: '/tmp/pqw-1-intro.png', fullPage: true });
+
+await page.click('#go-create');
+assert.equal(await page.locator('#words li').count(), 24);
+await onlyVisible('create');
+await page.click('#c-save');
+assert.match(await page.textContent('#c-err'), /paper first/);
+await page.check('#wrote');
+await page.fill('#c-pass', 'test password 123'); await page.fill('#c-pass2', 'test password 123');
+await page.screenshot({ path: '/tmp/pqw-2-create.png', fullPage: true });
+await page.click('#c-save');
+await page.waitForSelector('#main:not([hidden])', { timeout: 20000 });
+const vault = await page.evaluate(() => localStorage.getItem('pqw.vault'));
+assert.ok(vault && !/ [a-z]+ [a-z]+ /.test(vault), 'vault must not hold the phrase in clear');
+assert.equal(await page.locator('#words li').count(), 0, 'phrase removed from the page');
+
+await page.click('#lock');
+await page.waitForSelector('#unlock:not([hidden])');
+await page.fill('#u-pass', 'wrong password!!'); await page.click('#u-go');
+await page.waitForFunction(() => document.getElementById('u-err').textContent.includes('wrong'));
+await page.click('#u-forget'); await page.click('#u-forget');
+await page.waitForSelector('#intro:not([hidden])');
+
+await page.click('#go-restore');
+await page.fill('#r-words', 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+await page.fill('#r-pass', 'test password 123'); await page.fill('#r-pass2', 'test password 123');
+await page.click('#r-save');
+await page.waitForSelector('#main:not([hidden])', { timeout: 20000 });
+assert.equal(await page.textContent('#addr'), 'cosmos1lvscj0p3939wz8es7z3n9n566ugpcan7yqkyyl');
+await onlyVisible('main');
+await page.waitForFunction(() => /\d+ stake/.test(document.getElementById('bal').textContent));
+const before = await page.textContent('#bal');
+
+await page.fill('#to', VAL.slice(0, -1) + (VAL.endsWith('n') ? 'm' : 'n')); await page.fill('#amount', '1000');
+await page.click('#review-go');
+assert.match(await page.textContent('#s-err'), /Not a valid/);
+await page.fill('#to', VAL);
+await page.click('#review-go');
+await page.waitForSelector('#review:not([hidden])');
+await onlyVisible('review');
+await page.screenshot({ path: '/tmp/pqw-4-review.png', fullPage: true });
+await page.click('#sign');
+await page.waitForSelector('#result:not([hidden])', { timeout: 30000 });
+await onlyVisible('result');
+await page.screenshot({ path: '/tmp/pqw-5-result.png', fullPage: true });
+assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum signature', await page.textContent('#res-facts'));
+await page.click('#result .back-main');
+await page.waitForFunction((b) => /\d+ stake/.test(document.getElementById('bal').textContent) && document.getElementById('bal').textContent !== b, before, { timeout: 15000 });
+await page.screenshot({ path: '/tmp/pqw-3-main.png', fullPage: true });
+assert.deepEqual(errors, []);
+console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')})`);
+await browser.close();

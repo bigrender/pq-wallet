@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 https://*.shieldagent.net; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Post-quantum wallet · ShieldAgent</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="brand">SHIELDAGENT · POST-QUANTUM WALLET</p>
+  <p class="net" id="net"></p>
+</header>
+<main>
+
+<section id="intro" hidden>
+  <h1>A Cosmos wallet that signs with ML-DSA-65</h1>
+  <p class="lead">Cosmos SDK v0.55 accepts post-quantum signatures (NIST FIPS 204). This wallet makes them in your browser. Your keys never leave this page.</p>
+  <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
+  <div class="two">
+    <div class="tile"><h2>What ML-DSA-65 protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
+    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li></ul></div>
+  </div>
+  <div class="row"><button id="go-create" class="primary">Create a wallet</button><button id="go-restore">Restore from phrase</button></div>
+</section>
+
+<section id="create" hidden>
+  <h1>Your recovery phrase</h1>
+  <p class="lead">Write these 24 words on paper, in order. Anyone who has them owns the wallet. Never type them into a website, a chat or an email.</p>
+  <ol id="words" class="words"></ol>
+  <label class="check"><input type="checkbox" id="wrote"> I wrote the 24 words on paper.</label>
+  <label>Password for this browser (12+ characters)<input type="password" id="c-pass" autocomplete="new-password"></label>
+  <label>Repeat password<input type="password" id="c-pass2" autocomplete="new-password"></label>
+  <p class="err" id="c-err"></p>
+  <div class="row"><button id="c-save" class="primary">Save wallet</button><button class="back">Back</button></div>
+</section>
+
+<section id="restore" hidden>
+  <h1>Restore from your recovery phrase</h1>
+  <p class="lead">Same phrase, same address as <code>simd keys add --algo ml_dsa_65 --recover</code>.</p>
+  <label>Recovery phrase<textarea id="r-words" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+  <label>Password for this browser (12+ characters)<input type="password" id="r-pass" autocomplete="new-password"></label>
+  <label>Repeat password<input type="password" id="r-pass2" autocomplete="new-password"></label>
+  <p class="err" id="r-err"></p>
+  <div class="row"><button id="r-save" class="primary">Restore</button><button class="back">Back</button></div>
+</section>
+
+<section id="unlock" hidden>
+  <h1>Unlock</h1>
+  <label>Password<input type="password" id="u-pass" autocomplete="current-password"></label>
+  <p class="err" id="u-err"></p>
+  <div class="row"><button id="u-go" class="primary">Unlock</button><button id="u-forget" class="quiet">Remove wallet from this browser</button></div>
+</section>
+
+<section id="main" hidden>
+  <div class="tile">
+    <p class="label">Address <span class="badge">ML-DSA-65 · post-quantum</span></p>
+    <p class="addr" id="addr"></p>
+    <div class="row"><button id="copy">Copy address</button><button id="refresh">Refresh</button><button id="lock" class="quiet">Lock</button></div>
+    <p class="label">Balance</p>
+    <p class="big" id="bal">…</p>
+  </div>
+  <div class="tile">
+    <h2>Send</h2>
+    <label>To<input id="to" autocomplete="off" spellcheck="false" placeholder="cosmos1…"></label>
+    <label>Amount<input id="amount" inputmode="numeric" placeholder="1000"></label>
+    <p class="err" id="s-err"></p>
+    <button id="review-go" class="primary">Review</button>
+  </div>
+</section>
+
+<section id="review" hidden>
+  <h1>Check before you sign</h1>
+  <div id="lookalike" class="warn" hidden></div>
+  <table class="facts">
+    <tr><th>To</th><td id="v-to" class="addr"></td></tr>
+    <tr><th>Amount</th><td id="v-amount"></td></tr>
+    <tr><th>Fee</th><td id="v-fee"></td></tr>
+    <tr><th>Network</th><td id="v-chain"></td></tr>
+    <tr><th>Signature</th><td>ML-DSA-65, 3,309 bytes, made in this browser</td></tr>
+  </table>
+  <div class="row"><button id="sign" class="primary">Sign and send</button><button class="back-main">Back</button></div>
+</section>
+
+<section id="result" hidden>
+  <h1 id="res-title"></h1>
+  <table class="facts" id="res-facts"></table>
+  <button class="back-main primary">Done</button>
+</section>
+
+</main>
+<footer>Non-custodial: ShieldAgent never sees your phrase, password or keys. <a href="https://shieldagent.net/" rel="noopener">shieldagent.net</a></footer>
+<script type="module" src="dist/app.js"></script>
+</body>
+</html>
