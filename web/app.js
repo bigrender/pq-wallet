@@ -3,7 +3,10 @@
 import { account, newMnemonic, isMnemonic, sendDoc, signTx, rest, looksAlike, isAddress } from '../src/cosmos.js';
 import { seal, open } from '../src/vault.js';
 
-const NET = { name: 'Local test chain (Cosmos SDK v0.55.2)', api: 'http://localhost:1317', prefix: 'cosmos', denom: 'stake', fee: '0' };
+// On localhost: the chain from spike/chain/init.sh. Anywhere else: the public testnet (fee = 400k gas x 0.01stake).
+const NET = location.hostname === 'localhost'
+  ? { name: 'Local test chain', api: 'http://localhost:1317', prefix: 'cosmos', denom: 'stake', fee: '0', faucet: '' }
+  : { name: 'pqnet-1 · post-quantum testnet', api: 'https://testnet-api.shieldagent.net', prefix: 'cosmos', denom: 'stake', fee: '4000', faucet: 'https://testnet-api.shieldagent.net/faucet' };
 const KEY = 'pqw.vault', SEEN = 'pqw.recipients', IDLE_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
 const api = rest(NET.api);
@@ -76,6 +79,16 @@ $('u-forget').onclick = (e) => {
   e.target.dataset.armed = '1'; e.target.textContent = 'Click again: the wallet is gone unless you have the 24 words';
 };
 $('copy').onclick = () => navigator.clipboard.writeText(acc.address);
+$('faucet').hidden = !NET.faucet;
+$('faucet').onclick = (e) => busy(e.target, async () => {
+  $('f-msg').textContent = 'Asking the faucet…';
+  try {
+    const r = await fetch(NET.faucet, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: acc.address }) });
+    const j = await r.json();
+    $('f-msg').textContent = j.txhash ? `Sent ${j.amount}. It shows up in a few seconds.` : j.error || `Faucet error ${r.status}`;
+    if (j.txhash) setTimeout(balance, 6000);
+  } catch { $('f-msg').textContent = 'Faucet unreachable.'; }
+});
 $('refresh').onclick = balance;
 $('lock').onclick = lock;
 

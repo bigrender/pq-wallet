@@ -1,0 +1,5 @@
+[
+  {"hostname": "testnet-api.shieldagent.net", "path": "^/faucet$", "service": "http://127.0.0.1:1318"},
+  {"hostname": "testnet-api.shieldagent.net", "path": "^/cosmos/(auth/v1beta1/account_info|bank/v1beta1/balances|base/tendermint/v1beta1/(node_info|blocks|validatorsets)|tx/v1beta1/txs)(/|$)", "service": "http://127.0.0.1:1317"},
+  {"service": "http_status:404"}
+]

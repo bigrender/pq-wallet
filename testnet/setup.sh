@@ -33,7 +33,7 @@ def edit(path, section, key, value):
     assert n == 1, (path, section, key)
     open(path, 'w').write(s[:start] + new + s[end:])
 app, cfg = f'{d}/app.toml', f'{d}/config.toml'
-edit(app, '', 'minimum-gas-prices', '"0stake"')
+edit(app, '', 'minimum-gas-prices', '"0.01stake"')  # anti-spam: an ML-DSA send at 400k gas costs 4000stake
 edit(app, 'api', 'enable', 'true')
 edit(app, 'api', 'address', f'"tcp://127.0.0.1:{api}"')
 edit(app, 'api', 'enabled-unsafe-cors', 'true')

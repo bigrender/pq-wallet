@@ -41,3 +41,4 @@ footer a { color: var(--muted); }
 [hidden] { display: none !important; }
 .tile { align-content: start; }
 input[type=checkbox] { width: auto; accent-color: var(--accent); }
+.muted { color: var(--muted); font-size: 14px; min-height: 1.2em; }

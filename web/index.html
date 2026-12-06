@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 https://*.shieldagent.net; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 https://testnet-api.shieldagent.net; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Post-quantum wallet · ShieldAgent</title>
 <link rel="icon" href="data:,">
@@ -18,7 +18,7 @@
 
 <section id="intro" hidden>
   <h1>A Cosmos wallet that signs with ML-DSA-65</h1>
-  <p class="lead">Cosmos SDK v0.55 accepts post-quantum signatures (NIST FIPS 204). This wallet makes them in your browser. Your keys never leave this page.</p>
+  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). This wallet makes them in your browser, and your keys never leave this page. On this testnet even the validator signs every block with ML-DSA-65.</p>
   <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
   <div class="two">
     <div class="tile"><h2>What ML-DSA-65 protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
@@ -40,7 +40,7 @@
 
 <section id="restore" hidden>
   <h1>Restore from your recovery phrase</h1>
-  <p class="lead">Same phrase, same address as <code>simd keys add --algo ml_dsa_65 --recover</code>.</p>
+  <p class="lead">The same phrase gives the same address as the Cosmos command-line wallet with ML-DSA-65.</p>
   <label>Recovery phrase<textarea id="r-words" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
   <label>Password for this browser (12+ characters)<input type="password" id="r-pass" autocomplete="new-password"></label>
   <label>Repeat password<input type="password" id="r-pass2" autocomplete="new-password"></label>
@@ -59,7 +59,8 @@
   <div class="tile">
     <p class="label">Address <span class="badge">ML-DSA-65 · post-quantum</span></p>
     <p class="addr" id="addr"></p>
-    <div class="row"><button id="copy">Copy address</button><button id="refresh">Refresh</button><button id="lock" class="quiet">Lock</button></div>
+    <div class="row"><button id="copy">Copy address</button><button id="refresh">Refresh</button><button id="faucet">Get test coins</button><button id="lock" class="quiet">Lock</button></div>
+    <p class="muted" id="f-msg"></p>
     <p class="label">Balance</p>
     <p class="big" id="bal">…</p>
   </div>

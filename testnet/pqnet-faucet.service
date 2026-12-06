@@ -1,0 +1,20 @@
+[Unit]
+Description=pqnet-1 testnet faucet (127.0.0.1:1318)
+After=pqnet.service
+Requires=pqnet.service
+
+[Service]
+User=pqnet
+Group=pqnet
+ExecStart=/usr/bin/python3 /var/lib/pqnet/faucet.py
+Restart=on-failure
+RestartSec=5
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/pqnet
+
+[Install]
+WantedBy=multi-user.target

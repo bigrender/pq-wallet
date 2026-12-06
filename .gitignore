@@ -8,3 +8,6 @@ spike/chain/node.log
 spike/js/js.json
 spike/go.json
 spike/chain/simd-*
+site/
+.cloudflare/
+.wrangler/

@@ -6,6 +6,9 @@ Cosmos SDK v0.55 verifies ML-DSA-65 signatures for user accounts, but only the C
 
 **Status: experimental, testnet only, not audited. Do not use it for real funds.**
 
+- Wallet: https://wallet.shieldagent.net (create, restore, test coins, send)
+- Testnet `pqnet-1`: accounts **and the validator's consensus key** are ML-DSA-65 (genesis `pub_key_types = ["ml_dsa_65"]`), so every block carries a 3,309-byte ML-DSA-65 commit signature. Public API https://testnet-api.shieldagent.net (only the paths the wallet needs, plus `POST /faucet`).
+
 ## What is checked
 
 | Claim | How it is checked |
@@ -13,6 +16,7 @@ Cosmos SDK v0.55 verifies ML-DSA-65 signatures for user accounts, but only the C
 | Same key and address as the Cosmos SDK for the same mnemonic | `test/run.mjs` against values printed by SDK v0.55.2 `hd.MlDsa65` (`spike/sdk/main.go`) and by `simd keys add --algo ml_dsa_65 --recover` |
 | Same ML-DSA-65 keys and signatures as CometBFT's implementation (cloudflare/circl v1.6.5) | `test/circl-vectors.json` from `spike/go/main.go`: identical public keys and byte-identical deterministic signatures for 3 seeds; each side verifies the other |
 | A chain accepts the transaction | `PQ_API=http://localhost:1317 node test/run.mjs` sends a bank transfer on a local simd v0.55.2 and checks it is in a block; the same transfer with one signature byte flipped is rejected (code 4) |
+| The deployed wallet works against the public testnet | `node test/e2e-live.mjs` (Chrome): new wallet, faucet, send, balance drops by amount + fee |
 | The wallet works in a real browser | `npm run e2e` (Chrome): create shows 24 words, the vault holds no clear phrase, wrong password fails, restore gives the SDK address, a transfer is included and the balance drops, exactly one screen is visible at a time |
 
 ## Measured (same bank send, local simd v0.55.2, default params)

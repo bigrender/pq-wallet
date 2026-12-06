@@ -1,0 +1,17 @@
+[Unit]
+Description=Cloudflare tunnel for pqnet-1 (testnet-api.shieldagent.net -> faucet and part of the REST API)
+After=network-online.target pqnet.service
+
+[Service]
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file ${CREDENTIALS_DIRECTORY}/token
+Restart=on-failure
+RestartSec=5
+DynamicUser=true
+LoadCredential=token:/etc/pqnet-tunnel/token
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
