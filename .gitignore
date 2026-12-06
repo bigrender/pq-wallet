@@ -16,3 +16,4 @@ evm/out/
 evm/cache/
 evm/broadcast/
 testnet/base-artifacts.json
+testnet/dist/

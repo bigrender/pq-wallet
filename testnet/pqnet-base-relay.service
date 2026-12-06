@@ -1,0 +1,24 @@
+[Unit]
+Description=Base Sepolia relayer for PQ vaults (127.0.0.1:1319)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pqnet
+Group=pqnet
+Environment=RELAY_CONFIG=/usr/local/lib/pqnet/base-relay.json
+# the key file stays root-only; systemd hands the service a private copy
+LoadCredential=key:/etc/pqnet-base/key
+ExecStart=/usr/bin/node /usr/local/lib/pqnet/base-relay.mjs
+Restart=on-failure
+RestartSec=5
+MemoryMax=256M
+CPUQuota=30%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/pqnet
+
+[Install]
+WantedBy=multi-user.target
