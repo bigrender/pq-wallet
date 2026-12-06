@@ -48,4 +48,4 @@ npm run e2e
 
 Uses `@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, `@scure/bip39`, `@scure/bip32`, `@scure/base` and `cosmjs-types`. No cryptographic algorithm is implemented here.
 
-Licence: Apache-2.0 proposed, not yet decided. By ShieldAgent (shieldagent.net).
+Licence: Apache-2.0 (see LICENSE). By ShieldAgent (https://shieldagent.net), which also offers post-quantum migration reviews and wallet integration for chain teams: contact@shieldagent.net.
