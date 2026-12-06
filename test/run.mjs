@@ -8,6 +8,10 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { account, sendDoc, signTx, rest, looksAlike, isMnemonic, newMnemonic, directSigner, isAddress } from '../src/cosmos.js';
 import { seal, open } from '../src/vault.js';
 import { SignDoc } from 'cosmjs-types/cosmos/tx/v1beta1/tx';
+import { execFileSync } from 'node:child_process';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
+import { evmAccount, pkBlob, checksum, isAddress as isEvmAddress } from '../src/evm.js';
 
 const MN = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const hex = (u) => Buffer.from(u).toString('hex');
@@ -55,6 +59,22 @@ assert.ok(isAddress(acc.address));
 assert.ok(!isAddress(acc.address.slice(0, -1) + (acc.address.endsWith('l') ? 'm' : 'l'))); // checksum
 assert.ok(!isAddress(acc.address, 'noble'));
 assert.ok(!isAddress('cosmos1<script>'));
+// 6. EVM (Base): ML-DSA-44 key derivation, key blob, addresses
+// Derivation pins were cross-checked against an independent Python HMAC-SHA512 implementation.
+assert.equal(hex(sha256(evmAccount(MN).publicKey)), '85e44000d5cab54bbb5cbd8ba528cc524ebd9b1593402a382aaadcb74997cc7e');
+assert.equal(hex(sha256(evmAccount(MN, { index: 1 }).publicKey)), '5f0ba616c65afa4fa4fd6613da239c9fec5728089b1e4020b8a1df26286a75b5');
+const prepare = new URL('../evm/evm-ml-dsa-verifier/prepare/prepare.py', import.meta.url).pathname;
+for (const index of [0, 1]) { // byte-identical to Fireblocks' prepare.py, which the on-chain verifier is built for
+  const pk = evmAccount(MN, { index }).publicKey;
+  assert.equal(hex(pkBlob(pk)), execFileSync('python3', ['-I', prepare, hex(pk)]).toString().trim());
+}
+const evmAcc = evmAccount(MN);
+const evmSig = evmAcc.sign(new Uint8Array(32).fill(7));
+assert.equal(evmSig.length, 2420);
+assert.ok(ml_dsa44.verify(evmSig, new Uint8Array(32).fill(7), evmAcc.publicKey));
+assert.equal(checksum('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'), '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); // EIP-55 vector
+assert.ok(isEvmAddress('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed') && isEvmAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'));
+assert.ok(!isEvmAddress('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD') && !isEvmAddress('0x5aaeb6053f'));
 console.log('offline: ok');
 
 // 6. live: a real transfer on a v0.55 chain

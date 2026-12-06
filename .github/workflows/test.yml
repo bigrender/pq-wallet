@@ -7,7 +7,19 @@ jobs:
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: true }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts
       - run: npm test
+  evm:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: npm ci --ignore-scripts
+      - run: npm run test:evm

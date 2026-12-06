@@ -12,3 +12,6 @@ site/
 .cloudflare/
 .wrangler/
 __pycache__/
+evm/out/
+evm/cache/
+evm/broadcast/

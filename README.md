@@ -1,6 +1,9 @@
 # pq-wallet
 
-Post-quantum (ML-DSA-65, NIST FIPS 204) accounts for Cosmos SDK v0.55 chains, in JavaScript, and a browser wallet built on them.
+Post-quantum (ML-DSA, NIST FIPS 204) accounts in JavaScript, and a browser wallet built on them:
+
+- **Cosmos SDK v0.55 chains**: native ML-DSA-65 accounts (below).
+- **EVM chains, Base first**: an ML-DSA-44 smart-account vault for ETH and any ERC-20 (USDC, USDT), checked on-chain ([EVM section](#evm-base-ml-dsa-44-vault)). Local chain only so far.
 
 Cosmos SDK v0.55 verifies ML-DSA-65 signatures for user accounts, but only the CLI keyring can make them: CosmJS has no support ([cosmjs#1986](https://github.com/cosmos/cosmjs/issues/1986)) and no hardware wallet implements ML-DSA. This fills that gap.
 
@@ -33,7 +36,27 @@ Same as `cosmos-sdk/crypto/hd/mldsa65.go`: BIP39 mnemonic → BIP32 `m/44'/118'/
 
 ## What ML-DSA-65 does and does not protect
 
-It stops a quantum computer from working out a private key from a public key. It does not stop a stolen recovery phrase, signing a transfer you did not read, a lookalike address, a compromised dependency, timing side channels in JavaScript, or coins left on an old secp256k1 address. The wallet: keeps the phrase only encrypted (PBKDF2-SHA256 600,000 rounds, AES-256-GCM) in the browser, shows recipient, amount and fee before signing, warns when a recipient looks like a past one, loads no remote scripts (strict CSP), pins every dependency, and locks after 10 idle minutes.
+It stops a quantum computer from working out a private key from a public key. One limit comes from the SDK's derivation, which this wallet must match: the ML-DSA-65 seed *is* the secp256k1 private key at `m/44'/118'/0'/0/i`. If the same phrase is also used in an ordinary secp256k1 wallet (Keplr, Leap, a Ledger) and that account ever sends a transaction, its public key is on-chain, and a quantum computer that recovers that secp256k1 key also has the ML-DSA seed. Use a phrase from this wallet only in this wallet. It also does not stop a stolen recovery phrase, signing a transfer you did not read, a lookalike address, a compromised dependency, timing side channels in JavaScript, or coins left on an old secp256k1 address. The wallet: keeps the phrase only encrypted (PBKDF2-SHA256 600,000 rounds, AES-256-GCM) in the browser, shows recipient, amount and fee before signing, warns when a recipient looks like a past one, loads no remote scripts (strict CSP), pins every dependency, and locks after 10 idle minutes.
+
+## EVM (Base): ML-DSA-44 vault
+
+EVM accounts can only sign with secp256k1, so the post-quantum key lives in a contract: `evm/src/PQVault.sol` holds ETH and any ERC-20 and moves them only when `execute(to, value, data, deadline, signature)` carries an ML-DSA-44 signature by its owner key. The signature is checked on-chain by Fireblocks' [evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT, standard FIPS 204, **not audited**; a git submodule pinned at `cca262b`). It covers chain id, vault address, nonce, target, value, calldata hash and deadline, so a signature cannot be replayed, moved to another chain or vault, or changed. Anyone may submit a signed call (a relayer pays the gas); it can only do what the owner signed.
+
+The vault address is CREATE2 from the factory and the owner's public key, so it can receive funds before it is deployed, and anyone can deploy it. The factory cannot check on-chain that the key data is genuine (the verifier can't); the wallet builds it from its own key and derives the address from it.
+
+Key: `src/evm.js` derives the ML-DSA-44 seed with SLIP-0010's hardened-only HMAC-SHA512 chain from the BIP-39 seed, master string `ShieldAgent ML-DSA-44 seed`, path `m/44'/60'/0'/0'/i'`. No elliptic-curve key sits on that path. It is this project's own scheme, so no other wallet derives the same key yet.
+
+| Claim | How it is checked |
+|---|---|
+| A signature made by the wallet's library verifies in the on-chain verifier; a changed message or signature does not | `evm/test/Verify44.t.sol` (forge, via `vm.ffi` to `@noble/post-quantum`) |
+| The JS key blob is byte-identical to Fireblocks' `prepare.py` | `test/run.mjs` |
+| The derivation matches an independent implementation | pinned values in `test/run.mjs`, cross-checked once with Python `hmac`/`hashlib` |
+| Replay, other recipient, amount, deadline, chain or vault, and expired signatures are refused; a failed call changes nothing | `evm/test/PQVault.t.sol`; mutation-checked (dropping the chain id, the nonce bump or the deadline check fails the tests) |
+| End to end on a local chain: JS address = factory address, funds received before deploy, ETH and a USDT-style token sent with JS signatures, replay and a flipped byte refused | `test/evm-e2e.mjs` on anvil |
+
+Measured on anvil: one ML-DSA-44 verification 1.22M gas; deploying a vault (key data 20,545 bytes + vault) 4.86M gas once; an ETH or token send 1.33-1.35M gas (an ordinary ETH transfer is 21,000). Signature 2,420 bytes, public key 1,312 bytes.
+
+Not done yet: Base Sepolia deployment, the relayer, the wallet screen, gas refunds to the relayer. NFTs sent with `safeTransferFrom` are refused (no receiver hooks).
 
 ## Run
 
@@ -44,8 +67,9 @@ npm run build                # web/dist/app.js
 sh spike/chain/init.sh       # local chain (needs simd v0.55.2 built into spike/chain/simd)
 python3 -m http.server 8815 -d web
 npm run e2e
+npm run test:evm             # forge tests + anvil end to end (needs foundry, python3)
 ```
 
-Uses `@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, `@scure/bip39`, `@scure/bip32`, `@scure/base` and `cosmjs-types`. No cryptographic algorithm is implemented here.
+Clone with `--recursive` (the EVM verifier is a submodule). Uses `@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, `@scure/bip39`, `@scure/bip32`, `@scure/base` and `cosmjs-types`. No cryptographic algorithm is implemented here.
 
 Licence: Apache-2.0 (see LICENSE). By ShieldAgent (https://shieldagent.net), which also offers post-quantum migration reviews and wallet integration for chain teams: contact@shieldagent.net.
