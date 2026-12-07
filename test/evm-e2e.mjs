@@ -110,7 +110,9 @@ try {
     assert.equal(await rpc.tokenBalance(at.tUSDC, BOB), 30_000_000n);
     const tooMuch = await viaRelay(evm.erc20Transfer(BOB, 999_000_000n), false); // reverts in the dry run, costs no gas
     assert.match(tooMuch.error, /revert|balance/i, JSON.stringify(tooMuch));
-    console.log('ok  relayer: faucet, deploy + send in one request, second send, failing call refused before sending');
+    await rpc.call('anvil_setBalance', ['0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', '0x1']); // relayer key nearly empty
+    assert.match((await viaRelay(evm.erc20Transfer(BOB, 1n), false)).error, /used up/);
+    console.log('ok  relayer: faucet, deploy + send in one request, second send, failing call refused before sending, stops when out of gas');
   } finally {
     relayer.stop();
   }

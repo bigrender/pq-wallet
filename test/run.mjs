@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { account, sendDoc, signTx, rest, looksAlike, isMnemonic, newMnemonic, directSigner, isAddress } from '../src/cosmos.js';
-import { seal, open } from '../src/vault.js';
+import { seal, open, outdated } from '../src/vault.js';
 import { SignDoc } from 'cosmjs-types/cosmos/tx/v1beta1/tx';
 import { execFileSync } from 'node:child_process';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -50,6 +50,16 @@ assert.ok(!JSON.stringify(box).includes('abandon'));
 assert.equal(await open(box, 'correct horse battery'), MN);
 await assert.rejects(open(box, 'wrong horse battery'), /wrong password/);
 await assert.rejects(seal(MN, 'short'), /at least 12/);
+assert.equal(box.kdf, 'scrypt'); assert.equal(outdated(box), false);
+{ // a box from before 2026-12-07 (PBKDF2-SHA256, 600,000 rounds) still opens and is flagged for re-sealing
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), b64 = (u) => Buffer.from(u).toString('base64');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('correct horse battery'), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const old = { v: 1, kdf: 'pbkdf2-sha256', iter: 600000, salt: b64(salt), iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(MN))) };
+  assert.equal(await open(old, 'correct horse battery'), MN);
+  assert.equal(outdated(old), true);
+  await assert.rejects(open({ ...box, N: 2 ** 30 }, 'correct horse battery'), /wrong password/); // absurd cost refused, not run
+}
 
 // 5. helpers
 assert.ok(isMnemonic(newMnemonic()) && newMnemonic().split(' ').length === 24);

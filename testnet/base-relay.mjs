@@ -39,7 +39,17 @@ function allow(ip, net, kind, key) {
   return () => { state.hits.push({ t: now, w: who, k, a: key }); writeFileSync(CFG.state + '.tmp', JSON.stringify(state)); renameSync(CFG.state + '.tmp', CFG.state); };
 }
 
+// Refuse new work before the key runs dry, with a message the wallet can show (a half-done deploy helps no one).
+async function fuel(net) {
+  const [bal, price] = await Promise.all([net.rpc.balance(net.address), net.rpc.call('eth_gasPrice', [])]);
+  if (bal < 6_200_000n * BigInt(price) * 2n) { // vault deploy + first send, twice over for price swings and L1 data fees
+    console.log(`${net.name}: relayer balance low (${bal} wei)`);
+    throw Object.assign(new Error(`${net.name} test gas is used up for now. Pick another network, or try again tomorrow.`), { code: 503 });
+  }
+}
+
 async function relay(b, ip, net) {
+  await fuel(net);
   const { rpc, send, receipt } = net;
   if (!evm.isAddress(b.vault) || !evm.isAddress(b.to)) throw new Error('bad address');
   const signature = bytes(b.signature, 2420), data = bytes(b.data ?? '0x', 4096), value = uint(b.value), deadline = uint(b.deadline);
@@ -66,6 +76,7 @@ async function relay(b, ip, net) {
 async function faucet(b, ip, net) {
   if (!evm.isAddress(b.address)) throw new Error('not a 0x address');
   const done = allow(ip, net, 'faucet', evm.checksum(b.address));
+  await fuel(net);
   const mint = (token) => { const d = evm.erc20Transfer(b.address, 100_000_000n); d.set(keccak_256(new TextEncoder().encode('mint(address,uint256)')).slice(0, 4)); return net.send(token, d); };
   const txs = [await mint(net.tUSDC), await mint(net.tUSDT)];
   done();
@@ -88,7 +99,7 @@ http.createServer((req, res) => {
       const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
       reply(200, await route(JSON.parse(body), ip, net));
     } catch (e) {
-      reply(e.code === 429 ? 429 : 400, { error: String(e.message).slice(0, 200) });
+      reply(e.code === 429 || e.code === 503 ? e.code : 400, { error: String(e.message).slice(0, 200) });
     }
   });
 }).listen(CFG.port ?? 1319, '127.0.0.1');

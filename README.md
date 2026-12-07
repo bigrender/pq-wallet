@@ -83,6 +83,23 @@ npm run e2e
 npm run test:evm             # forge tests + anvil end to end (needs foundry, python3)
 ```
 
-Clone with `--recursive` (the EVM verifier is a submodule). Uses `@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, `@scure/bip39`, `@scure/bip32`, `@scure/base` and `cosmjs-types`. No cryptographic algorithm is implemented here.
+Clone with `--recursive` (the EVM verifier is a submodule). Uses `@noble/post-quantum`, `@noble/curves`, `@noble/hashes`, `@scure/bip39`, `@scure/bip32`, `@scure/base` and `cosmjs-types`. No cryptographic algorithm is implemented here. The one piece written here instead of taken from a library is the QR code on the receive screen (`src/qr.js`), so that no extra package runs next to the keys; it matches the npm `qrcode` library bit for bit.
+
+## Verify the live wallet
+
+The footer of https://wallet.shieldagent.net shows the commit it was built from. On a clean checkout of that commit:
+
+```sh
+npm ci
+npm run verify               # rebuilds and compares index.html, style.css and dist/app.js with the live files
+```
+
+If any file differs, the page you are using is not this code.
+
+## Browser hardening
+
+- Content-Security-Policy: scripts only from the page's own origin, no inline code, network access only to the chain and relayer endpoints, and Trusted Types with no policy, so nothing can turn a string into HTML or script.
+- The recovery phrase is stored only encrypted: scrypt (N=2^17, r=8, p=1, 128 MiB per guess) and AES-256-GCM. Wallets saved before 2026-12-07 used PBKDF2-SHA256 and are moved to scrypt on the next unlock.
+- The phrase is hidden until you ask to see it, the wallet locks after 10 minutes, and the vault nonce is read from two RPC providers (the newer answer wins), so a lagging node cannot make a signature fail.
 
 Licence: Apache-2.0 (see LICENSE). By ShieldAgent (https://shieldagent.net), which also offers post-quantum migration reviews and wallet integration for chain teams: contact@shieldagent.net.

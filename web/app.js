@@ -4,7 +4,7 @@
 // The phrase is kept only encrypted (src/vault.js) in localStorage; keys live in memory while unlocked.
 import { account, newMnemonic, isMnemonic, sendDoc, signTx, rest, looksAlike, isAddress } from '../src/cosmos.js';
 import { evmAccount, pkBlob, vaultAddress, executeDigest, erc20Transfer, isAddress as isEvmAddress, checksum, rpc as evmRpc } from '../src/evm.js';
-import { seal, open } from '../src/vault.js';
+import { seal, open, outdated } from '../src/vault.js';
 import { qr } from '../src/qr.js';
 
 // On localhost: the chain from spike/chain/init.sh. Anywhere else: the public testnet (fee = 400k gas x 0.01stake).
@@ -19,17 +19,25 @@ const EVM_AT = location.hostname === 'localhost'
       tokens: { tUSDC: '0x886fd32274Ea22B12638e45Fd8fa85252a88CC85', tUSDT: '0x92347da5B04ed6ABf61541bf0E531bBEcDc77aD3' } }; // deployed 2026-12-07
 const RELAY = 'https://testnet-api.shieldagent.net';
 const EVMS = (location.hostname === 'localhost'
-  ? [{ name: 'Local EVM chain', chainId: 31337n, rpc: 'http://localhost:8546', relay: 'http://localhost:1319/base', explorer: '' }]
-  : [{ name: 'Base Sepolia', chainId: 84532n, rpc: 'https://sepolia.base.org', relay: `${RELAY}/base`, explorer: 'https://sepolia.basescan.org/tx/' },
-    { name: 'OP Sepolia', chainId: 11155420n, rpc: 'https://sepolia.optimism.io', relay: `${RELAY}/op`, explorer: 'https://sepolia-optimism.etherscan.io/tx/' },
-    { name: 'Arbitrum Sepolia', chainId: 421614n, rpc: 'https://sepolia-rollup.arbitrum.io/rpc', relay: `${RELAY}/arb`, explorer: 'https://sepolia.arbiscan.io/tx/' }]
+  ? [{ name: 'Local EVM chain', chainId: 31337n, rpc: 'http://localhost:8546', backup: 'http://localhost:8546', relay: 'http://localhost:1319/base', explorer: '' }]
+  : [{ name: 'Base Sepolia', chainId: 84532n, rpc: 'https://sepolia.base.org', backup: 'https://base-sepolia-rpc.publicnode.com', relay: `${RELAY}/base`, explorer: 'https://sepolia.basescan.org/tx/' },
+    { name: 'OP Sepolia', chainId: 11155420n, rpc: 'https://sepolia.optimism.io', backup: 'https://optimism-sepolia-rpc.publicnode.com', relay: `${RELAY}/op`, explorer: 'https://sepolia-optimism.etherscan.io/tx/' },
+    { name: 'Arbitrum Sepolia', chainId: 421614n, rpc: 'https://sepolia-rollup.arbitrum.io/rpc', backup: 'https://arbitrum-sepolia-rpc.publicnode.com', relay: `${RELAY}/arb`, explorer: 'https://sepolia.arbiscan.io/tx/' }]
 ).map((c) => ({ ...c, ...EVM_AT }));
 let BASE = EVMS[0]; // the EVM chain picked in the vault tile
 const ASSETS = { stake: { chain: 'cosmos' }, ETH: { chain: 'base', dec: 18 }, tUSDC: { chain: 'base', dec: 6 }, tUSDT: { chain: 'base', dec: 6 } };
 const KEY = 'pqw.vault', SEEN = 'pqw.recipients', ACT = 'pqw.activity', IDLE_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
 const api = rest(NET.api);
-let evmApi = evmRpc(BASE.rpc);
+let evmApi = evmRpc(BASE.rpc), evmAlt = evmRpc(BASE.backup);
+// Public RPCs are load-balanced and a node can lag a few blocks: take the newer answer of two providers
+// (a stale vault nonce would make the signature invalid), and fall back to the second when the first is down.
+const freshest = async (f) => {
+  const ok = (await Promise.allSettled([f(evmApi), f(evmAlt)])).filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (!ok.length) throw new Error('network unreachable');
+  return ok.reduce((a, b) => (b > a ? b : a));
+};
+const read = async (f) => { try { return await f(evmApi); } catch { return f(evmAlt); } };
 let acc = null, evmAcc = null, blob = null, vault = '', pending = null, idle = 0, fresh = '';
 const hex = (b) => '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const units = (s, dec) => { // "1.5" -> 1500000n for 6 decimals; null if not a positive amount with at most `dec` decimals
@@ -49,7 +57,8 @@ function show(id) {
 const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
 const seen = () => JSON.parse(localStorage.getItem(SEEN) || '[]');
 // first and last 6 characters in bold: the parts a hurried reader checks
-const marked = (a) => { const p = a.startsWith('0x') ? 2 : NET.prefix.length + 1; return `${a.slice(0, p)}<b>${a.slice(p, p + 6)}</b>${a.slice(p + 6, -6)}<b>${a.slice(-6)}</b>`; };
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }; // DOM only: no HTML strings (Trusted Types)
+const marked = (a) => { const p = a.startsWith('0x') ? 2 : NET.prefix.length + 1; return [a.slice(0, p), el('b', { textContent: a.slice(p, p + 6) }), a.slice(p + 6, -6), el('b', { textContent: a.slice(-6) })]; };
 
 function lock() {
   acc?.wipe(); evmAcc?.wipe(); acc = null; evmAcc = null; blob = null; pending = null;
@@ -86,8 +95,8 @@ async function baseBalance() {
   if (!evmAcc) return;
   for (const id of ['b-eth', 'b-usdc', 'b-usdt']) $(id).textContent = '…';
   try {
-    const [eth, usdc, usdt, live] = await Promise.all([evmApi.balance(vault), evmApi.tokenBalance(BASE.tokens.tUSDC, vault),
-      evmApi.tokenBalance(BASE.tokens.tUSDT, vault), evmApi.deployed(vault)]);
+    const [eth, usdc, usdt, live] = await Promise.all([read((r) => r.balance(vault)), read((r) => r.tokenBalance(BASE.tokens.tUSDC, vault)),
+      read((r) => r.tokenBalance(BASE.tokens.tUSDT, vault)), freshest((r) => r.deployed(vault))]);
     $('b-eth').textContent = fmt(eth, 18); $('b-usdc').textContent = fmt(usdc, 6); $('b-usdt').textContent = fmt(usdt, 6);
     $('b-state').textContent = live ? 'Vault deployed.' : 'Not deployed yet · it can already receive; it is created with your first send and the relayer pays the gas.';
   } catch { for (const id of ['b-eth', 'b-usdc', 'b-usdt']) $(id).textContent = '—'; $('b-state').textContent = 'Network unreachable.'; }
@@ -111,7 +120,7 @@ function labels() {
 $('base').hidden = $('vault-row').hidden = !BASE.factory;
 $('b-net-l').hidden = EVMS.length < 2;
 $('b-net').replaceChildren(...EVMS.map((c, i) => Object.assign(document.createElement('option'), { value: i, textContent: c.name })));
-$('b-net').onchange = () => { BASE = EVMS[$('b-net').value]; evmApi = evmRpc(BASE.rpc); $('b-msg').textContent = ''; labels(); baseBalance(); };
+$('b-net').onchange = () => { BASE = EVMS[$('b-net').value]; evmApi = evmRpc(BASE.rpc); evmAlt = evmRpc(BASE.backup); $('b-msg').textContent = ''; labels(); baseBalance(); };
 labels();
 $('asset').onchange = () => ($('to').placeholder = ASSETS[$('asset').value].chain === 'base' ? '0x…' : `${NET.prefix}1…`);
 $('go-create').onclick = () => {
@@ -131,7 +140,11 @@ $('c-save').onclick = (e) => busy(e.target, async () => {
 });
 $('r-save').onclick = (e) => busy(e.target, () => save($('r-words').value, $('r-pass').value, $('r-pass2').value, $('r-err')));
 $('u-go').onclick = (e) => busy(e.target, async () => {
-  try { enter(await open(JSON.parse(localStorage.getItem(KEY)), $('u-pass').value)); }
+  try {
+    const box = JSON.parse(localStorage.getItem(KEY)), words = await open(box, $('u-pass').value);
+    if (outdated(box)) localStorage.setItem(KEY, JSON.stringify(await seal(words, $('u-pass').value))); // move old boxes to scrypt
+    enter(words);
+  }
   catch (x) { $('u-err').textContent = x.message; }
 });
 $('u-pass').onkeydown = (e) => e.key === 'Enter' && $('u-go').click();
@@ -171,7 +184,8 @@ $('lock').onclick = lock;
 
 function twinWarning(twin) {
   $('lookalike').hidden = !twin;
-  if (twin) $('lookalike').innerHTML = `<strong>This address looks like one you sent to before, but it is different.</strong><br>Before: <span class="addr">${marked(twin)}</span><br>Scammers send tiny transfers from lookalike addresses so you copy theirs from your history.`;
+  if (twin) $('lookalike').replaceChildren(el('strong', { textContent: 'This address looks like one you sent to before, but it is different.' }), el('br'),
+    'Before: ', el('span', { className: 'addr' }, ...marked(twin)), el('br'), 'Scammers send tiny transfers from lookalike addresses so you copy theirs from your history.');
 }
 
 async function reviewBase(asset, to, amount) {
@@ -182,8 +196,8 @@ async function reviewBase(asset, to, amount) {
   if (to === vault) return ($('s-err').textContent = 'That is your own address.');
   let chainId, live, nonce;
   try {
-    [chainId, live] = await Promise.all([evmApi.chainId(), evmApi.deployed(vault)]);
-    nonce = live ? await evmApi.nonce(vault) : 0n;
+    [chainId, live] = await Promise.all([read((r) => r.chainId()), freshest((r) => r.deployed(vault))]);
+    nonce = live ? await freshest((r) => r.nonce(vault)) : 0n;
   } catch { return ($('s-err').textContent = 'Network unreachable.'); }
   if (chainId !== BASE.chainId) return ($('s-err').textContent = 'The network answered with another chain id. Not signing.');
   const token = BASE.tokens[asset];
@@ -191,7 +205,7 @@ async function reviewBase(asset, to, amount) {
     chainId, live, nonce, deadline: BigInt(Math.floor(Date.now() / 1000) + 600) };
   const low = to.toLowerCase();
   twinWarning(seen().find((s) => s.startsWith('0x') && s.toLowerCase() !== low && s.slice(2, 6).toLowerCase() === low.slice(2, 6) && s.slice(-4).toLowerCase() === low.slice(-4)));
-  $('v-to').innerHTML = marked(to);
+  $('v-to').replaceChildren(...marked(to));
   $('v-amount').textContent = `${amount} ${asset}`;
   $('v-fee').textContent = 'Paid by the ShieldAgent relayer (testnet). It can only submit what you signed.';
   $('v-chain').textContent = `${BASE.name} (chain id ${chainId})`;
@@ -212,7 +226,7 @@ $('review-go').onclick = (e) => busy(e.target, async () => {
   pending = sendDoc({ acc, to, amount, denom: NET.denom, chainId, accountNumber: info.account_number, sequence: info.sequence, feeAmount: NET.fee });
   pending.to = to;
   twinWarning(seen().find((s) => looksAlike(s, to, `${NET.prefix}1`)));
-  $('v-to').innerHTML = marked(to);
+  $('v-to').replaceChildren(...marked(to));
   $('v-amount').textContent = `${amount} ${NET.denom}`;
   $('v-fee').textContent = `${NET.fee} ${NET.denom}`;
   $('v-chain').textContent = chainId;
@@ -239,7 +253,7 @@ $('sign').onclick = (e) => busy(e.target, async () => {
       const j = await r.json();
       if (!j.txhash) throw new Error(j.error || `Relayer error ${r.status}`);
       let rc = null;
-      for (let i = 0; i < 30 && !rc; i++) { await new Promise((ok) => setTimeout(ok, 1000)); rc = await evmApi.call('eth_getTransactionReceipt', [j.txhash]); }
+      for (let i = 0; i < 30 && !rc; i++) { await new Promise((ok) => setTimeout(ok, 1000)); rc = (await evmApi.call('eth_getTransactionReceipt', [j.txhash]).catch(() => null)) ?? (await evmAlt.call('eth_getTransactionReceipt', [j.txhash]).catch(() => null)); }
       if (!rc) throw new Error(`Sent but not seen in a block yet. Hash ${j.txhash}`);
       if (rc.status !== '0x1') throw new Error(`The vault refused it. Hash ${j.txhash}`);
       localStorage.setItem(SEEN, JSON.stringify([...new Set([to, ...seen()])].slice(0, 50)));
@@ -308,5 +322,9 @@ function renderActivity() {
   }));
 }
 renderActivity();
+
+// which commit this page was built from: `npm run verify` rebuilds it and compares with the live files
+$('build').textContent = __BUILD__;
+if (!__BUILD__.endsWith('-dirty')) $('build').href = `https://github.com/bigrender/pq-wallet/tree/${__BUILD__}`;
 
 lock();
