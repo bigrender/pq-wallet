@@ -18,15 +18,15 @@ await page.fill('#c-pass', 'live test password'); await page.fill('#c-pass2', 'l
 await page.click('#c-save');
 await page.waitForSelector('#main:not([hidden])', { timeout: 20000 });
 const addr = await page.textContent('#addr');
-await page.waitForFunction(() => /\d+ stake/.test(document.getElementById('bal').textContent), null, { timeout: 15000 });
-assert.equal(await page.textContent('#bal'), '0 stake');
+await page.waitForFunction(() => /^[\d,]+$/.test(document.getElementById('bal').textContent), null, { timeout: 15000 });
+assert.equal(await page.textContent('#bal'), '0');
 let hash = 'skipped';
 if (!process.env.EVM_ONLY) { // the Cosmos faucet allows a few requests per IP per day
   await page.click('#faucet');
   await page.waitForFunction(() => /Sent|limit|already|error|unreachable/i.test(document.getElementById('f-msg').textContent), null, { timeout: 40000 });
   const fmsg = await page.textContent('#f-msg');
   assert.match(fmsg, /^Sent /, fmsg);
-  await page.waitForFunction(() => document.getElementById('bal').textContent === '10000000 stake', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('bal').textContent === '10,000,000', null, { timeout: 30000 });
   await page.screenshot({ path: '/tmp/pqw-live-main.png' });
   await page.fill('#to', TO); await page.fill('#amount', '12345');
   await page.click('#review-go');
@@ -39,7 +39,7 @@ if (!process.env.EVM_ONLY) { // the Cosmos faucet allows a few requests per IP p
   assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum signature', await page.textContent('#res-facts'));
   hash = (await page.locator('#res-facts td').first().textContent()).trim();
   await page.click('#result .back-main');
-  await page.waitForFunction(() => document.getElementById('bal').textContent === '9983655 stake', null, { timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById('bal').textContent === '9,983,655', null, { timeout: 20000 });
 }
 
 // Base, OP and Arbitrum Sepolia: same vault address on each; test tokens, then a tUSDC send that deploys the vault.
@@ -51,8 +51,8 @@ for (const net of (process.env.EVM_NETS || 'Base Sepolia,OP Sepolia,Arbitrum Sep
   await page.waitForFunction(() => /Not deployed yet/.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
   await page.click('#b-faucet');
   await page.waitForFunction(() => /^Sent /.test(document.getElementById('b-msg').textContent), null, { timeout: 60000 }).catch(async () => assert.fail(`${net}: ${await page.textContent('#b-msg')}`));
-  await page.waitForFunction(() => /100 tUSDC · 100 tUSDT/.test(document.getElementById('b-bal').textContent), null, { timeout: 30000 })
-    .catch(async () => { await page.click('#b-refresh'); await page.waitForFunction(() => /100 tUSDC · 100 tUSDT/.test(document.getElementById('b-bal').textContent), null, { timeout: 30000 }); });
+  await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '100' && document.getElementById('b-usdt').textContent === '100', null, { timeout: 30000 })
+    .catch(async () => { await page.click('#b-refresh'); await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '100' && document.getElementById('b-usdt').textContent === '100', null, { timeout: 30000 }); });
   await page.selectOption('#asset', 'tUSDC');
   await page.fill('#to', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); await page.fill('#amount', '12.5');
   await page.click('#review-go');
@@ -66,7 +66,7 @@ for (const net of (process.env.EVM_NETS || 'Base Sepolia,OP Sepolia,Arbitrum Sep
   assert.match(await page.textContent('#res-facts'), /Vault deployed/);
   done.push(`${net} ${(await page.locator('#res-facts td').first().textContent()).trim()}`);
   await page.click('#result .back-main');
-  await page.waitForFunction(() => /87\.5 tUSDC/.test(document.getElementById('b-bal').textContent) && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '87.5' && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 30000 });
 }
 assert.deepEqual(errors, []);
 if (!process.env.EVM_ONLY) console.log(`e2e-live: Cosmos ok (${addr} got 10000000 from the faucet, sent 12345 + fee 4000, tx ${hash})`);

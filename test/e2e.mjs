@@ -58,7 +58,7 @@ await page.click('#r-save');
 await page.waitForSelector('#main:not([hidden])', { timeout: 20000 });
 assert.equal(await page.textContent('#addr'), 'cosmos1lvscj0p3939wz8es7z3n9n566ugpcan7yqkyyl');
 await onlyVisible('main');
-await page.waitForFunction(() => /\d+ stake/.test(document.getElementById('bal').textContent));
+await page.waitForFunction(() => /^[\d,]+$/.test(document.getElementById('bal').textContent));
 const before = await page.textContent('#bal');
 
 await page.fill('#to', VAL.slice(0, -1) + (VAL.endsWith('n') ? 'm' : 'n')); await page.fill('#amount', '1000');
@@ -75,7 +75,7 @@ await onlyVisible('result');
 await page.screenshot({ path: '/tmp/pqw-5-result.png', fullPage: true });
 assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum signature', await page.textContent('#res-facts'));
 await page.click('#result .back-main');
-await page.waitForFunction((b) => /\d+ stake/.test(document.getElementById('bal').textContent) && document.getElementById('bal').textContent !== b, before, { timeout: 15000 });
+await page.waitForFunction((b) => /^[\d,]+$/.test(document.getElementById('bal').textContent) && document.getElementById('bal').textContent !== b, before, { timeout: 15000 });
 await page.screenshot({ path: '/tmp/pqw-3-main.png', fullPage: true });
 
 // Base vault: the address JS derives, test tokens from the relayer, a tUSDC send that deploys the vault on the way
@@ -84,7 +84,7 @@ const { factory, verifier } = evmStack.at;
 assert.equal(await page.textContent('#vault'), vaultAddress({ factory, verifier, blob: pkBlob(evmAccount(MN).publicKey) }).vault);
 await page.waitForFunction(() => /Not deployed yet/.test(document.getElementById('b-state').textContent));
 await page.click('#b-faucet');
-await page.waitForFunction(() => /100 tUSDC · 100 tUSDT/.test(document.getElementById('b-bal').textContent), null, { timeout: 20000 });
+await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '100' && document.getElementById('b-usdt').textContent === '100', null, { timeout: 20000 });
 await page.selectOption('#asset', 'tUSDC');
 await page.fill('#to', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD'); await page.fill('#amount', '12.5'); // last letter's case breaks the checksum
 await page.click('#review-go');
@@ -101,10 +101,10 @@ assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum sig
 assert.match(await page.textContent('#res-facts'), /Vault deployed/);
 await page.screenshot({ path: '/tmp/pqw-7-base-result.png', fullPage: true });
 await page.click('#result .back-main');
-await page.waitForFunction(() => /87\.5 tUSDC/.test(document.getElementById('b-bal').textContent) && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
+await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '87.5' && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
 await page.screenshot({ path: '/tmp/pqw-8-base-main.png', fullPage: true });
 
 assert.deepEqual(errors, []);
-console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')}; Base: ${await page.textContent('#b-bal')})`);
+console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')} stake; vault: ${await page.textContent('#b-usdc')} tUSDC, ${await page.textContent('#b-usdt')} tUSDT)`);
 await browser.close();
 relayer.stop(); evmStack.stop(); // their pipes would keep node running

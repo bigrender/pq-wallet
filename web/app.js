@@ -37,11 +37,13 @@ const units = (s, dec) => { // "1.5" -> 1500000n for 6 decimals; null if not a p
   const v = BigInt(m[1] + (m[2] || '').padEnd(dec, '0'));
   return v > 0n ? v : null;
 };
-const fmt = (v, dec) => { const s = v.toString().padStart(dec + 1, '0'); const f = s.slice(-dec).replace(/0+$/, ''); return s.slice(0, -dec) + (f ? '.' + f : ''); };
+const group = (s) => s.replace(/^\d+/, (i) => i.replace(/\B(?=(\d{3})+$)/g, ',')); // 10000000 -> 10,000,000
+const fmt = (v, dec) => { const s = v.toString().padStart(dec + 1, '0'); const f = s.slice(-dec).replace(/0+$/, ''); return group(s.slice(0, -dec)) + (f ? '.' + f : ''); };
 
 function show(id) {
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
   for (const e of document.querySelectorAll('.err')) e.textContent = '';
+  if (id === 'result') $('result').classList.toggle('ok', $('res-title').textContent.startsWith('Sent'));
 }
 const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
 const seen = () => JSON.parse(localStorage.getItem(SEEN) || '[]');
@@ -68,6 +70,8 @@ function enter(words) {
   fresh = '';
   $('words').textContent = ''; $('r-words').value = ''; for (const i of document.querySelectorAll('input[type=password]')) i.value = '';
   $('addr').textContent = acc.address;
+  const hue = (i) => parseInt(acc.address.slice(i, i + 3), 36) % 360; // a colour pair per account, like an identicon
+  $('avatar').style.background = `linear-gradient(135deg, hsl(${hue(-3)} 85% 62%), hsl(${hue(-6)} 70% 42%))`;
   if (BASE.factory) {
     evmAcc = evmAccount(words);
     blob = pkBlob(evmAcc.publicKey);
@@ -79,21 +83,21 @@ function enter(words) {
 
 async function baseBalance() {
   if (!evmAcc) return;
-  $('b-bal').textContent = '…';
+  for (const id of ['b-eth', 'b-usdc', 'b-usdt']) $(id).textContent = '…';
   try {
     const [eth, usdc, usdt, live] = await Promise.all([evmApi.balance(vault), evmApi.tokenBalance(BASE.tokens.tUSDC, vault),
       evmApi.tokenBalance(BASE.tokens.tUSDT, vault), evmApi.deployed(vault)]);
-    $('b-bal').textContent = `${fmt(eth, 18)} ETH · ${fmt(usdc, 6)} tUSDC · ${fmt(usdt, 6)} tUSDT`;
-    $('b-state').textContent = live ? 'Vault contract deployed.' : 'Not deployed yet. It can already receive; it is deployed with your first send, and the relayer pays.';
-  } catch { $('b-bal').textContent = 'Network unreachable'; }
+    $('b-eth').textContent = fmt(eth, 18); $('b-usdc').textContent = fmt(usdc, 6); $('b-usdt').textContent = fmt(usdt, 6);
+    $('b-state').textContent = live ? 'Vault deployed.' : 'Not deployed yet · it can already receive; it is created with your first send and the relayer pays the gas.';
+  } catch { for (const id of ['b-eth', 'b-usdc', 'b-usdt']) $(id).textContent = '—'; $('b-state').textContent = 'Network unreachable.'; }
 }
 
 async function balance() {
   $('bal').textContent = '…';
   try {
     const b = (await api.balances(acc.address)).find((x) => x.denom === NET.denom);
-    $('bal').textContent = `${b ? b.amount : 0} ${NET.denom}`;
-  } catch { $('bal').textContent = 'Network unreachable'; }
+    $('bal').textContent = group(b ? b.amount : '0');
+  } catch { $('bal').textContent = '—'; $('f-msg').textContent = 'Network unreachable.'; }
 }
 
 function labels() {
@@ -103,7 +107,7 @@ function labels() {
     Object.assign(document.createElement('option'), { value: k, textContent: `${k} · ${ASSETS[k].chain === 'cosmos' ? NET.name : BASE.name}` })));
   if (picked) $('asset').value = picked;
 }
-$('base').hidden = !BASE.factory;
+$('base').hidden = $('vault-row').hidden = !BASE.factory;
 $('b-net-l').hidden = EVMS.length < 2;
 $('b-net').replaceChildren(...EVMS.map((c, i) => Object.assign(document.createElement('option'), { value: i, textContent: c.name })));
 $('b-net').onchange = () => { BASE = EVMS[$('b-net').value]; evmApi = evmRpc(BASE.rpc); $('b-msg').textContent = ''; labels(); baseBalance(); };
@@ -112,6 +116,7 @@ $('asset').onchange = () => ($('to').placeholder = ASSETS[$('asset').value].chai
 $('go-create').onclick = () => {
   fresh = newMnemonic();
   $('words').replaceChildren(...fresh.split(' ').map((w) => Object.assign(document.createElement('li'), { textContent: w })));
+  $('words').classList.add('blur'); $('reveal').hidden = false; // hidden until asked for: someone may be watching the screen
   $('wrote').checked = false; show('create');
 };
 $('go-restore').onclick = () => show('restore');
@@ -134,7 +139,9 @@ $('u-forget').onclick = (e) => {
   if (e.target.dataset.armed) { localStorage.removeItem(KEY); localStorage.removeItem(SEEN); delete e.target.dataset.armed; e.target.textContent = 'Remove wallet from this browser'; show('intro'); return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Click again: the wallet is gone unless you have the 24 words';
 };
-$('copy').onclick = () => navigator.clipboard.writeText(acc.address);
+const copied = (b) => { b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 1200); };
+$('reveal').onclick = () => { $('words').classList.remove('blur'); $('reveal').hidden = true; };
+$('copy').onclick = (e) => { const b = e.currentTarget; navigator.clipboard.writeText(acc.address).then(() => copied(b)); };
 $('faucet').hidden = !NET.faucet;
 $('faucet').onclick = (e) => busy(e.target, async () => {
   $('f-msg').textContent = 'Asking the faucet…';
@@ -146,7 +153,7 @@ $('faucet').onclick = (e) => busy(e.target, async () => {
   } catch { $('f-msg').textContent = 'Faucet unreachable.'; }
 });
 $('refresh').onclick = balance;
-$('b-copy').onclick = () => navigator.clipboard.writeText(vault);
+$('b-copy').onclick = (e) => { const b = e.currentTarget; navigator.clipboard.writeText(vault).then(() => copied(b)); };
 $('b-refresh').onclick = baseBalance;
 $('b-faucet').onclick = (e) => busy(e.target, async () => {
   $('b-msg').textContent = 'Asking the relayer…';
@@ -214,7 +221,9 @@ $('sign').onclick = (e) => busy(e.target, async () => {
   const { to } = pending;
   const facts = (rows) => $('res-facts').replaceChildren(...rows.map(([k, v]) => {
     const tr = document.createElement('tr');
-    tr.append(Object.assign(document.createElement('th'), { textContent: k }), Object.assign(document.createElement('td'), { textContent: v, className: 'addr' }));
+    const td = Object.assign(document.createElement('td'), { className: 'addr' });
+    td.append(/^https:\/\//.test(v) ? Object.assign(document.createElement('a'), { href: v, textContent: v, rel: 'noopener', target: '_blank' }) : v);
+    tr.append(Object.assign(document.createElement('th'), { textContent: k }), td);
     return tr;
   }));
   try {

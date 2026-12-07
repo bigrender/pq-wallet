@@ -5,109 +5,197 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 http://localhost:8546 http://localhost:1319 https://testnet-api.shieldagent.net https://sepolia.base.org https://sepolia.optimism.io https://sepolia-rollup.arbitrum.io; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Post-quantum wallet · ShieldAgent</title>
+<meta name="theme-color" content="#0b0c0e">
+<title>Post-Quantum Wallet · ShieldAgent</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <p class="brand">SHIELDAGENT · POST-QUANTUM WALLET</p>
-  <p class="net" id="net"></p>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11m0-11-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3 3.6 6 7 6 10.3a6 6 0 0 1-12 0c0-3.3 3-6.7 6-10.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m11.2 10.8 8.3-8.3M16.5 5.5l2.5 2.5M14.5 7.5l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="logo" href="./"><span class="mark"><svg><use href="#i-shield"/></svg></span><span class="word"><b>ShieldAgent</b><small>Post-Quantum Wallet</small></span></a>
+  <span class="pill live"><i></i><span id="net"></span></span>
 </header>
+<p class="strip"><b>Testnet only</b> · Experimental · Not audited · Never send real funds to it</p>
+
 <main>
 
 <section id="intro" hidden>
-  <h1>A wallet that signs with post-quantum keys</h1>
-  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). On Base, OP and Arbitrum, your coins sit in a vault contract that moves them only with an ML-DSA-44 signature. This wallet makes both from one recovery phrase, in your browser, and your keys never leave this page. On our Cosmos testnet even the validator signs every block with ML-DSA-65.</p>
-  <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
-  <div class="two">
-    <div class="tile"><h2>What ML-DSA protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
-    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li><li>The same phrase used in another wallet such as Keplr (see below).</li><li>Bugs in the Base vault contract or its verifier: neither is audited yet.</li></ul></div>
+  <div class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><i></i>NIST FIPS 204 · ML-DSA</p>
+      <h1>The wallet that signs with <em>post-quantum</em> keys.</h1>
+      <p class="lead">One recovery phrase, two kinds of quantum-safe account: ML-DSA-65 on Cosmos, and an ML-DSA-44 vault on Base, Optimism and Arbitrum. Keys are made and used inside this page and never leave it.</p>
+      <div class="cta"><button id="go-create" class="primary big">Create a wallet</button><button id="go-restore" class="ghost big">Restore from phrase</button></div>
+      <ul class="chains" aria-label="Networks">
+        <li><i class="dot c-cosmos"></i>Cosmos pqnet-1</li><li><i class="dot c-base"></i>Base</li><li><i class="dot c-op"></i>Optimism</li><li><i class="dot c-arb"></i>Arbitrum</li>
+      </ul>
+    </div>
+    <div class="sigcard" aria-hidden="true">
+      <div class="sig-head"><span class="mark sm"><svg><use href="#i-shield"/></svg></span><span>ML-DSA-65 signature</span><span class="ok-chip">verified</span></div>
+      <p class="hex">e132cd9ea6a7ac31146818767aa52abd2b5365d029bd2f7e58c4d2ad5f7edcc6fbe03dae5ec4a639e7d260631da1c414cbd31e08fdfff2eab717e79e5117de23c5db98c8b0fab60a5d8c7bb6e3ea74c346e0939e57dc9e5d8dec9ad3e3332fee14c5e54a187762c801abb523bc82554959960402d3e2f8fc8cc5b3fa7f42eb76607a7202f4e0e597f404292d9eabf007e44a003075c3e3591bcda5628d934c47aa29b6f69c6a62f5b5aa005ffe55f72e4e5972ce2936ebf3ab97f0243c1d24d08577f93e6e470028fe3f022af43d8fa36a62</p>
+      <div class="sig-stats">
+        <div><b>3,309</b><span>bytes per signature</span></div>
+        <div><b>3</b><span>L2s, one vault address</span></div>
+        <div><b>0</b><span>keys sent to a server</span></div>
+      </div>
+    </div>
   </div>
-  <div class="row"><button id="go-create" class="primary">Create a wallet</button><button id="go-restore">Restore from phrase</button></div>
+  <div class="features">
+    <div class="card"><span class="ficon"><svg><use href="#i-key"/></svg></span><h2>Quantum-safe keys</h2><p>Lattice signatures (ML-DSA) that no known quantum algorithm breaks. A quantum computer cannot turn your public key into your private key.</p></div>
+    <div class="card"><span class="ficon"><svg><use href="#i-shield"/></svg></span><h2>Checked on-chain</h2><p>Cosmos SDK v0.55 verifies ML-DSA-65 itself. On the L2s your vault contract checks every ML-DSA-44 signature before a coin moves.</p></div>
+    <div class="card"><span class="ficon"><svg><use href="#i-lock"/></svg></span><h2>Non-custodial</h2><p>Your phrase is encrypted with your password and stays in this browser. Only signed transactions leave the page.</p></div>
+  </div>
+  <div class="two">
+    <div class="card"><h2>What ML-DSA protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
+    <div class="card"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li><li>The same phrase used in another wallet such as Keplr.</li><li>Bugs in the vault contract or its verifier: neither is audited yet.</li></ul></div>
+  </div>
+  <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
 </section>
 
 <section id="create" hidden>
-  <h1>Your recovery phrase</h1>
-  <p class="lead">Write these 24 words on paper, in order. Anyone who has them owns the wallet. Never type them into a website, a chat or an email.</p>
-  <div class="warn"><strong>Use this phrase only in this wallet.</strong> Cosmos derives the ML-DSA-65 key from the ordinary secp256k1 key at the same path. If another wallet such as Keplr uses that key, its public key goes on-chain, and a quantum computer that breaks it also gets your ML-DSA-65 key.</div>
-  <ol id="words" class="words"></ol>
-  <label class="check"><input type="checkbox" id="wrote"> I wrote the 24 words on paper.</label>
-  <label>Password for this browser (12+ characters)<input type="password" id="c-pass" autocomplete="new-password"></label>
-  <label>Repeat password<input type="password" id="c-pass2" autocomplete="new-password"></label>
-  <p class="err" id="c-err"></p>
-  <div class="row"><button id="c-save" class="primary">Save wallet</button><button class="back">Back</button></div>
+  <div class="sheet wide">
+    <p class="eyebrow"><i></i>New wallet</p>
+    <h1>Your recovery phrase</h1>
+    <p class="lead">Write these 24 words on paper, in order. Anyone who has them owns the wallet. Never type them into a website, a chat or an email.</p>
+    <div class="phrase"><ol id="words" class="words"></ol><button id="reveal" class="reveal"><svg><use href="#i-eye"/></svg>Show the 24 words</button></div>
+    <div class="warn"><strong>Use this phrase only in this wallet.</strong> Cosmos derives the ML-DSA-65 key from the ordinary secp256k1 key at the same path. If another wallet such as Keplr uses that key, its public key goes on-chain, and a quantum computer that breaks it also gets your ML-DSA-65 key.</div>
+    <label class="check"><input type="checkbox" id="wrote"> I wrote the 24 words on paper.</label>
+    <label>Password for this browser (12+ characters)<input type="password" id="c-pass" autocomplete="new-password"></label>
+    <label>Repeat password<input type="password" id="c-pass2" autocomplete="new-password"></label>
+    <p class="err" id="c-err"></p>
+    <div class="cta"><button id="c-save" class="primary big">Save wallet</button><button class="back ghost big">Back</button></div>
+  </div>
 </section>
 
 <section id="restore" hidden>
-  <h1>Restore from your recovery phrase</h1>
-  <p class="lead">The same phrase gives the same address as the Cosmos command-line wallet with ML-DSA-65.</p>
-  <div class="warn"><strong>Do not restore a phrase you also use in Keplr or another secp256k1 wallet.</strong> Cosmos derives the ML-DSA-65 key from the secp256k1 key at the same path, so that key's exposure would expose this one too. Create a new phrase instead.</div>
-  <label>Recovery phrase<textarea id="r-words" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
-  <label>Password for this browser (12+ characters)<input type="password" id="r-pass" autocomplete="new-password"></label>
-  <label>Repeat password<input type="password" id="r-pass2" autocomplete="new-password"></label>
-  <p class="err" id="r-err"></p>
-  <div class="row"><button id="r-save" class="primary">Restore</button><button class="back">Back</button></div>
+  <div class="sheet">
+    <p class="eyebrow"><i></i>Restore</p>
+    <h1>Restore from your recovery phrase</h1>
+    <p class="lead">The same phrase gives the same address as the Cosmos command-line wallet with ML-DSA-65.</p>
+    <div class="warn"><strong>Do not restore a phrase you also use in Keplr or another secp256k1 wallet.</strong> Cosmos derives the ML-DSA-65 key from the secp256k1 key at the same path, so that key's exposure would expose this one too. Create a new phrase instead.</div>
+    <label>Recovery phrase<textarea id="r-words" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+    <label>Password for this browser (12+ characters)<input type="password" id="r-pass" autocomplete="new-password"></label>
+    <label>Repeat password<input type="password" id="r-pass2" autocomplete="new-password"></label>
+    <p class="err" id="r-err"></p>
+    <div class="cta"><button id="r-save" class="primary big">Restore</button><button class="back ghost big">Back</button></div>
+  </div>
 </section>
 
 <section id="unlock" hidden>
-  <h1>Unlock</h1>
-  <label>Password<input type="password" id="u-pass" autocomplete="current-password"></label>
-  <p class="err" id="u-err"></p>
-  <div class="row"><button id="u-go" class="primary">Unlock</button><button id="u-forget" class="quiet">Remove wallet from this browser</button></div>
+  <div class="sheet narrow center">
+    <span class="mark xl"><svg><use href="#i-lock"/></svg></span>
+    <h1>Welcome back</h1>
+    <p class="lead">Unlock with the password for this browser.</p>
+    <label class="left">Password<input type="password" id="u-pass" autocomplete="current-password"></label>
+    <p class="err" id="u-err"></p>
+    <button id="u-go" class="primary big full">Unlock</button>
+    <button id="u-forget" class="quiet">Remove wallet from this browser</button>
+  </div>
 </section>
 
 <section id="main" hidden>
-  <div class="tile">
-    <p class="label">Cosmos address <span class="badge">ML-DSA-65 · post-quantum</span></p>
-    <p class="addr" id="addr"></p>
-    <div class="row"><button id="copy">Copy address</button><button id="refresh">Refresh</button><button id="faucet">Get test coins</button><button id="lock" class="quiet">Lock</button></div>
-    <p class="muted" id="f-msg"></p>
-    <p class="label">Balance</p>
-    <p class="big" id="bal">…</p>
-  </div>
-  <div class="tile" id="base" hidden>
-    <p class="label">EVM vault <span class="badge">ML-DSA-44 · post-quantum</span></p>
-    <label id="b-net-l">Network<select id="b-net"></select></label>
-    <p class="addr" id="vault"></p>
-    <p class="muted" id="b-state"></p>
-    <div class="row"><button id="b-copy">Copy address</button><button id="b-refresh">Refresh</button><button id="b-faucet">Get test tokens</button></div>
-    <p class="muted" id="b-msg"></p>
-    <p class="label">Balance</p>
-    <p class="big" id="b-bal">…</p>
-    <p class="muted">A contract that holds ETH and tokens and moves them only with your ML-DSA-44 signature. Same address on every network listed. Send only test assets to it.</p>
-  </div>
-  <div class="tile">
-    <h2>Send</h2>
-    <label>Asset<select id="asset"></select></label>
-    <label>To<input id="to" autocomplete="off" spellcheck="false" placeholder="cosmos1…"></label>
-    <label>Amount<input id="amount" inputmode="decimal" placeholder="1000"></label>
-    <p class="err" id="s-err"></p>
-    <button id="review-go" class="primary">Review</button>
+  <div class="dash">
+    <div class="col">
+      <div class="card account">
+        <div class="acct-head">
+          <span class="avatar" id="avatar"></span>
+          <div class="acct-id"><p class="acct-name">Account 1</p><p class="acct-sub"><svg><use href="#i-shield"/></svg>Post-quantum keys · this browser only</p></div>
+          <button id="lock" class="icon-btn" title="Lock" aria-label="Lock the wallet"><svg><use href="#i-lock"/></svg></button>
+        </div>
+        <div class="addr-row"><span class="chip"><i class="dot c-cosmos"></i>Cosmos</span><p class="addr" id="addr"></p><button id="copy" class="icon-btn copy" title="Copy" aria-label="Copy Cosmos address"><svg class="a"><use href="#i-copy"/></svg><svg class="b"><use href="#i-check"/></svg></button></div>
+        <div class="addr-row" id="vault-row"><span class="chip"><i class="dot c-evm"></i>EVM vault</span><p class="addr" id="vault"></p><button id="b-copy" class="icon-btn copy" title="Copy" aria-label="Copy vault address"><svg class="a"><use href="#i-copy"/></svg><svg class="b"><use href="#i-check"/></svg></button></div>
+      </div>
+
+      <div class="card assets">
+        <div class="card-head"><h2>Assets</h2><span class="tag">Test assets · no value</span></div>
+        <div class="group">
+          <div class="group-head">
+            <span class="net-name"><i class="dot c-cosmos"></i>pqnet-1</span><span class="sig">ML-DSA-65</span>
+            <span class="grow"></span>
+            <button id="refresh" class="icon-btn sm" title="Refresh" aria-label="Refresh Cosmos balance"><svg><use href="#i-refresh"/></svg></button>
+            <button id="faucet" class="pill-btn"><svg><use href="#i-drop"/></svg>Get test coins</button>
+          </div>
+          <div class="asset"><span class="tok t-stake">S</span><div class="tok-id"><p class="tok-name">stake</p><p class="tok-sub">pqnet-1 test coin</p></div><p class="amt" id="bal">…</p></div>
+          <p class="note" id="f-msg"></p>
+        </div>
+        <div class="group" id="base" hidden>
+          <div class="group-head">
+            <label id="b-net-l" class="net-pick"><span class="sr">Network</span><select id="b-net"></select></label><span class="sig">ML-DSA-44 vault</span>
+            <span class="grow"></span>
+            <button id="b-refresh" class="icon-btn sm" title="Refresh" aria-label="Refresh vault balance"><svg><use href="#i-refresh"/></svg></button>
+            <button id="b-faucet" class="pill-btn"><svg><use href="#i-drop"/></svg>Get test tokens</button>
+          </div>
+          <p class="state" id="b-state"></p>
+          <div class="asset"><span class="tok t-eth">Ξ</span><div class="tok-id"><p class="tok-name">ETH</p><p class="tok-sub">Testnet ether</p></div><p class="amt" id="b-eth">…</p></div>
+          <div class="asset"><span class="tok t-usdc">$</span><div class="tok-id"><p class="tok-name">tUSDC <span class="test">TEST</span></p><p class="tok-sub">Test USD Coin · no value</p></div><p class="amt" id="b-usdc">…</p></div>
+          <div class="asset"><span class="tok t-usdt">₮</span><div class="tok-id"><p class="tok-name">tUSDT <span class="test">TEST</span></p><p class="tok-sub">Test Tether USD · no value</p></div><p class="amt" id="b-usdt">…</p></div>
+          <p class="note" id="b-msg"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card send">
+        <div class="card-head"><h2><svg><use href="#i-send"/></svg>Send</h2></div>
+        <label>Asset<select id="asset"></select></label>
+        <label>To<input id="to" autocomplete="off" spellcheck="false" placeholder="cosmos1…"></label>
+        <label>Amount<input id="amount" class="amount" inputmode="decimal" placeholder="0"></label>
+        <p class="err" id="s-err"></p>
+        <button id="review-go" class="primary big full">Review</button>
+      </div>
+      <div class="card pq">
+        <div class="pq-head"><span class="mark"><svg><use href="#i-shield"/></svg></span><div><h2>Post-quantum protection</h2><p class="acct-sub">Active on every account</p></div></div>
+        <ul class="checks">
+          <li><svg><use href="#i-check"/></svg><span><b>Cosmos</b> ML-DSA-65 signatures, 3,309 bytes, verified by the chain</span></li>
+          <li><svg><use href="#i-check"/></svg><span><b>Base · Optimism · Arbitrum</b> ML-DSA-44, 2,420 bytes, checked by your vault contract</span></li>
+          <li><svg><use href="#i-check"/></svg><span><b>Keys</b> made and used in this page; the phrase is stored encrypted</span></li>
+          <li><svg><use href="#i-check"/></svg><span><b>Auto-lock</b> after 10 minutes without activity</span></li>
+        </ul>
+        <p class="fine">Experimental and not audited. Test networks only.</p>
+      </div>
+    </div>
   </div>
 </section>
 
 <section id="review" hidden>
-  <h1>Check before you sign</h1>
-  <div id="lookalike" class="warn" hidden></div>
-  <table class="facts">
-    <tr><th>To</th><td id="v-to" class="addr"></td></tr>
-    <tr><th>Amount</th><td id="v-amount"></td></tr>
-    <tr><th>Fee</th><td id="v-fee"></td></tr>
-    <tr><th>Network</th><td id="v-chain"></td></tr>
-    <tr><th>Signature</th><td id="v-sig"></td></tr>
-  </table>
-  <div class="row"><button id="sign" class="primary">Sign and send</button><button class="back-main">Back</button></div>
+  <div class="sheet narrow">
+    <p class="eyebrow"><i></i>Check before you sign</p>
+    <h1 class="amount-big" id="v-amount"></h1>
+    <div id="lookalike" class="warn" hidden></div>
+    <div class="to-box"><span>To</span><p id="v-to" class="addr"></p></div>
+    <table class="facts">
+      <tr><th>Fee</th><td id="v-fee"></td></tr>
+      <tr><th>Network</th><td id="v-chain"></td></tr>
+      <tr><th>Signature</th><td id="v-sig"></td></tr>
+    </table>
+    <div class="cta"><button id="sign" class="primary big"><svg><use href="#i-shield"/></svg>Sign and send</button><button class="back-main ghost big">Back</button></div>
+  </div>
 </section>
 
 <section id="result" hidden>
-  <h1 id="res-title"></h1>
-  <table class="facts" id="res-facts"></table>
-  <button class="back-main primary">Done</button>
+  <div class="sheet narrow center">
+    <span class="res-icon" aria-hidden="true"><svg class="y"><use href="#i-check"/></svg><svg class="n"><use href="#i-x"/></svg></span>
+    <h1 id="res-title"></h1>
+    <table class="facts left" id="res-facts"></table>
+    <button class="back-main primary big full">Done</button>
+  </div>
 </section>
 
 </main>
-<footer>Non-custodial: ShieldAgent never sees your phrase, password or keys. <a href="https://shieldagent.net/" rel="noopener">shieldagent.net</a></footer>
+<footer><span><svg><use href="#i-shield"/></svg>Non-custodial: ShieldAgent never sees your phrase, password or keys.</span> <a href="https://shieldagent.net/" rel="noopener">shieldagent.net</a> · <a href="https://github.com/bigrender/pq-wallet" rel="noopener">Source code</a></footer>
 <script type="module" src="dist/app.js"></script>
 </body>
 </html>
