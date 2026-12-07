@@ -12,23 +12,23 @@ export const rlp = (x) => {
   return x.length === 1 && x[0] < 0x80 ? x : concatBytes(head(x.length, 0x80), x);
 };
 
-/** send(to or null to create, data, {maxGas}) -> tx hash. Estimates first, so a call that would revert is never sent. */
+/** send(to or null to create, data, {maxGas, value}) -> tx hash. Estimates first, so a call that would revert is never sent. */
 export function signer(key, rpc, chainId) {
   const address = checksum(hex(keccak_256(secp256k1.getPublicKey(key, false).slice(1)).slice(12)));
   let queue = Promise.resolve(); // ponytail: one key, one tx at a time; a nonce manager if throughput ever matters
-  async function sendNow(to, data, maxGas) {
-    const est = BigInt(await rpc.call('eth_estimateGas', [{ from: address, ...(to ? { to } : {}), data: hex(data) }]));
+  async function sendNow(to, data, maxGas, value) {
+    const est = BigInt(await rpc.call('eth_estimateGas', [{ from: address, ...(to ? { to } : {}), data: hex(data), value: '0x' + value.toString(16) }]));
     if (est > maxGas) throw new Error('too much gas');
     const [nonce, block, tip] = await Promise.all([
       rpc.call('eth_getTransactionCount', [address, 'pending']), rpc.call('eth_getBlockByNumber', ['latest', false]), rpc.call('eth_maxPriorityFeePerGas', []),
     ]);
     const fields = [int(chainId), int(nonce), int(tip), int(BigInt(block.baseFeePerGas) * 2n + BigInt(tip)), int((est * 12n) / 10n),
-      to ? hexToBytes(to.slice(2)) : new Uint8Array(0), int(0), data, []];
+      to ? hexToBytes(to.slice(2)) : new Uint8Array(0), int(value), data, []];
     const sig = secp256k1.sign(keccak_256(concatBytes(Uint8Array.of(2), rlp(fields))), key, { prehash: false, format: 'recovered' });
     const raw = concatBytes(Uint8Array.of(2), rlp([...fields, int(sig[0]), int(hex(sig.slice(1, 33))), int(hex(sig.slice(33)))]));
     return rpc.call('eth_sendRawTransaction', [hex(raw)]);
   }
-  const send = (to, data, { maxGas = 6_000_000n } = {}) => { const p = queue.then(() => sendNow(to, data, maxGas)); queue = p.catch(() => {}); return p; };
+  const send = (to, data, { maxGas = 6_000_000n, value = 0n } = {}) => { const p = queue.then(() => sendNow(to, data, maxGas, value)); queue = p.catch(() => {}); return p; };
   const receipt = async (txhash, seconds = 60) => {
     for (let i = 0; i < seconds; i++) {
       const r = await rpc.call('eth_getTransactionReceipt', [txhash]);

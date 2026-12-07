@@ -1,5 +1,6 @@
-// Real Chrome against the deployed wallet and the public testnet:
+// Real Chrome against the deployed wallet and the public testnets:
 // new wallet -> faucet -> send to the validator -> included in a block. Uses one faucet request.
+// Then Base Sepolia: test tokens from the relayer, a tUSDC send that deploys the new vault on the way.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
@@ -37,6 +38,26 @@ assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum sig
 const hash = (await page.locator('#res-facts td').first().textContent()).trim();
 await page.click('#result .back-main');
 await page.waitForFunction(() => document.getElementById('bal').textContent === '9983655 stake', null, { timeout: 20000 });
+
+const vault = await page.textContent('#vault');
+await page.waitForFunction(() => /Not deployed yet/.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
+await page.click('#b-faucet');
+await page.waitForFunction(() => /^Sent /.test(document.getElementById('b-msg').textContent), null, { timeout: 40000 }).catch(async () => assert.fail(await page.textContent('#b-msg')));
+await page.waitForFunction(() => /100 tUSDC · 100 tUSDT/.test(document.getElementById('b-bal').textContent), null, { timeout: 20000 });
+await page.selectOption('#asset', 'tUSDC');
+await page.fill('#to', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); await page.fill('#amount', '12.5');
+await page.click('#review-go');
+await page.waitForSelector('#review:not([hidden])');
+assert.match(await page.textContent('#v-sig'), /ML-DSA-44/);
+await page.click('#sign');
+await page.waitForSelector('#result:not([hidden])', { timeout: 120000 });
+await page.screenshot({ path: '/tmp/pqw-live-base-result.png' });
+assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum signature', await page.textContent('#res-facts'));
+assert.match(await page.textContent('#res-facts'), /Vault deployed/);
+const baseTx = (await page.locator('#res-facts td').first().textContent()).trim();
+await page.click('#result .back-main');
+await page.waitForFunction(() => /87\.5 tUSDC/.test(document.getElementById('b-bal').textContent) && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 20000 });
 assert.deepEqual(errors, []);
 console.log(`e2e-live: ok (${addr} got 10000000 from the faucet, sent 12345 + fee 4000, tx ${hash})`);
+console.log(`e2e-live: Base ok (vault ${vault} got 100 tUSDC + 100 tUSDT, deployed and sent 12.5 tUSDC, ${baseTx})`);
 await browser.close();

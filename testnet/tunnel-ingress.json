@@ -15,6 +15,11 @@
   "service": "http://127.0.0.1:1317"
  },
  {
+  "hostname": "testnet-api.shieldagent.net",
+  "path": "^/base/(relay|faucet)$",
+  "service": "http://127.0.0.1:1319"
+ },
+ {
   "service": "http_status:404"
  }
 ]

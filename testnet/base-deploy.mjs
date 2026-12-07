@@ -1,6 +1,7 @@
 // One-time deployment of the PQ vault stack to an EVM testnet, with the relayer's key.
 //   KEY_FILE=/etc/pqnet-base/key RPC=https://sepolia.base.org node base-deploy.mjs address
 //   KEY_FILE=... RPC=... node base-deploy.mjs deploy base-artifacts.json   -> addresses as JSON on stdout
+//   KEY_FILE=... RPC=<Ethereum Sepolia> node base-deploy.mjs bridge <wei>  -> same address on Base Sepolia
 // base-artifacts.json comes from `npm run evm:artifacts` (same build as src/evm-vault-code.js).
 import { readFileSync } from 'node:fs';
 import { keccak_256 } from '@noble/hashes/sha3.js';
@@ -16,6 +17,12 @@ const chainId = await rpc.chainId();
 const s = signer(key, rpc, chainId);
 if (process.argv[2] === 'address') {
   console.log(`${s.address} balance ${await rpc.balance(s.address)} wei on chain ${chainId}`);
+  process.exit(0);
+}
+if (process.argv[2] === 'bridge') { // Base's L1StandardBridge on Ethereum Sepolia (docs.base.org, Base contracts); credits the sender on Base Sepolia
+  if (chainId !== 11155111n) throw new Error('bridge runs on Ethereum Sepolia');
+  const r = await s.receipt(await s.send('0xfd0Bf71F60660E2f608ed56e1659C450eB113120', new Uint8Array(0), { value: BigInt(process.argv[3]) }), 300);
+  console.log(`bridged ${process.argv[3]} wei in ${r.transactionHash}`);
   process.exit(0);
 }
 const art = JSON.parse(readFileSync(process.argv[3], 'utf8'));

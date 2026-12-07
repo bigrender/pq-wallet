@@ -15,7 +15,8 @@ const BASE = location.hostname === 'localhost'
       factory: '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0', verifier: '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
       tokens: { tUSDC: '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9', tUSDT: '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9' } }
   : { name: 'Base Sepolia', chainId: 84532n, rpc: 'https://sepolia.base.org', relay: 'https://testnet-api.shieldagent.net/base', explorer: 'https://sepolia.basescan.org/tx/',
-      factory: '', verifier: '', tokens: { tUSDC: '', tUSDT: '' } }; // filled in after the Base Sepolia deployment
+      factory: '0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb', verifier: '0xb12e729bEb8E52e361C9e7250bDC8E960d8511Ba',
+      tokens: { tUSDC: '0x886fd32274Ea22B12638e45Fd8fa85252a88CC85', tUSDT: '0x92347da5B04ed6ABf61541bf0E531bBEcDc77aD3' } }; // deployed 2026-12-07
 const ASSETS = { stake: { chain: 'cosmos' }, ETH: { chain: 'base', dec: 18 }, tUSDC: { chain: 'base', dec: 6 }, tUSDT: { chain: 'base', dec: 6 } };
 const KEY = 'pqw.vault', SEEN = 'pqw.recipients', IDLE_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
