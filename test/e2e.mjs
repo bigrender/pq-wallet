@@ -77,6 +77,17 @@ assert.equal(await page.textContent('#res-title'), 'Sent with a post-quantum sig
 await page.click('#result .back-main');
 await page.waitForFunction((b) => /^[\d,]+$/.test(document.getElementById('bal').textContent) && document.getElementById('bal').textContent !== b, before, { timeout: 15000 });
 await page.screenshot({ path: '/tmp/pqw-3-main.png', fullPage: true });
+assert.match(await page.textContent('#act li:first-child'), /Sent 1000 stake.*to cosmos16jc/);
+// receive: the address as text and QR, for both accounts
+await page.click('#go-receive');
+await onlyVisible('receive');
+assert.equal(await page.textContent('#rx-addr'), 'cosmos1lvscj0p3939wz8es7z3n9n566ugpcan7yqkyyl');
+assert.match(await page.getAttribute('#rx-qr path', 'd'), /^M\d+ \d+h1v1h-1z/);
+await page.screenshot({ path: '/tmp/pqw-9-receive.png', fullPage: true });
+await page.click('#rx-evm');
+assert.equal(await page.textContent('#rx-addr'), await page.textContent('#vault'));
+await page.click('#receive .back-main');
+await onlyVisible('main');
 
 // Base vault: the address JS derives, test tokens from the relayer, a tUSDC send that deploys the vault on the way
 const MN = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -103,6 +114,8 @@ await page.screenshot({ path: '/tmp/pqw-7-base-result.png', fullPage: true });
 await page.click('#result .back-main');
 await page.waitForFunction(() => document.getElementById('b-usdc').textContent === '87.5' && /deployed\./.test(document.getElementById('b-state').textContent), null, { timeout: 15000 });
 await page.screenshot({ path: '/tmp/pqw-8-base-main.png', fullPage: true });
+assert.match(await page.textContent('#act li:first-child'), /Sent 12\.5 tUSDC.*Local EVM chain/);
+assert.match(await page.textContent('#act'), /Received 100 tUSDC/);
 
 assert.deepEqual(errors, []);
 console.log(`e2e: ok (${before} -> ${await page.textContent('#bal')} stake; vault: ${await page.textContent('#b-usdc')} tUSDC, ${await page.textContent('#b-usdt')} tUSDT)`);

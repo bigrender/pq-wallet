@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { evmAccount, pkBlob, checksum, isAddress as isEvmAddress } from '../src/evm.js';
+import { qr } from '../src/qr.js';
 
 const MN = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const hex = (u) => Buffer.from(u).toString('hex');
@@ -75,6 +76,15 @@ assert.ok(ml_dsa44.verify(evmSig, new Uint8Array(32).fill(7), evmAcc.publicKey))
 assert.equal(checksum('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'), '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'); // EIP-55 vector
 assert.ok(isEvmAddress('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed') && isEvmAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'));
 assert.ok(!isEvmAddress('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD') && !isEvmAddress('0x5aaeb6053f'));
+// 5b. receive QR: matrices pinned after a bit-for-bit match with the npm `qrcode` library (version 4-L, byte mode, same mask)
+// and an OpenCV decode, 2026-12-07
+{
+  const h = (t) => Buffer.from(sha256(new TextEncoder().encode(qr(t).flat().join('')))).toString('hex');
+  assert.equal(h('cosmos1lvscj0p3939wz8es7z3n9n566ugpcan7yqkyyl'), 'bdaf5d072bea7e616150ab7f229c1e721571396c78969e6eaedcb9ad56acaaaf');
+  assert.equal(h('0x8d4d01D601de09A436b0DE13Ca12BA8cAf2A7c90'), '31a0633526dd6d544d476d10990b772fc7e50ba1e351ee25149366615ec4c3e0');
+  assert.throws(() => qr('x'.repeat(79)), /too long/);
+}
+
 console.log('offline: ok');
 
 // 6. live: a real transfer on a v0.55 chain

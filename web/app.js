@@ -5,6 +5,7 @@
 import { account, newMnemonic, isMnemonic, sendDoc, signTx, rest, looksAlike, isAddress } from '../src/cosmos.js';
 import { evmAccount, pkBlob, vaultAddress, executeDigest, erc20Transfer, isAddress as isEvmAddress, checksum, rpc as evmRpc } from '../src/evm.js';
 import { seal, open } from '../src/vault.js';
+import { qr } from '../src/qr.js';
 
 // On localhost: the chain from spike/chain/init.sh. Anywhere else: the public testnet (fee = 400k gas x 0.01stake).
 const NET = location.hostname === 'localhost'
@@ -25,7 +26,7 @@ const EVMS = (location.hostname === 'localhost'
 ).map((c) => ({ ...c, ...EVM_AT }));
 let BASE = EVMS[0]; // the EVM chain picked in the vault tile
 const ASSETS = { stake: { chain: 'cosmos' }, ETH: { chain: 'base', dec: 18 }, tUSDC: { chain: 'base', dec: 6 }, tUSDT: { chain: 'base', dec: 6 } };
-const KEY = 'pqw.vault', SEEN = 'pqw.recipients', IDLE_MS = 10 * 60 * 1000;
+const KEY = 'pqw.vault', SEEN = 'pqw.recipients', ACT = 'pqw.activity', IDLE_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
 const api = rest(NET.api);
 let evmApi = evmRpc(BASE.rpc);
@@ -136,7 +137,7 @@ $('u-go').onclick = (e) => busy(e.target, async () => {
 $('u-pass').onkeydown = (e) => e.key === 'Enter' && $('u-go').click();
 // two clicks instead of a browser dialog
 $('u-forget').onclick = (e) => {
-  if (e.target.dataset.armed) { localStorage.removeItem(KEY); localStorage.removeItem(SEEN); delete e.target.dataset.armed; e.target.textContent = 'Remove wallet from this browser'; show('intro'); return; }
+  if (e.target.dataset.armed) { localStorage.removeItem(KEY); localStorage.removeItem(SEEN); localStorage.removeItem(ACT); delete e.target.dataset.armed; e.target.textContent = 'Remove wallet from this browser'; show('intro'); return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Click again: the wallet is gone unless you have the 24 words';
 };
 const copied = (b) => { b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 1200); };
@@ -149,6 +150,7 @@ $('faucet').onclick = (e) => busy(e.target, async () => {
     const r = await fetch(NET.faucet, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: acc.address }) });
     const j = await r.json();
     $('f-msg').textContent = j.txhash ? `Sent ${j.amount}. It shows up in a few seconds.` : j.error || `Faucet error ${r.status}`;
+    if (j.txhash) note({ dir: 'in', title: `Received ${j.amount}`, sub: `Test coins · ${NET.name}` });
     if (j.txhash) setTimeout(balance, 6000);
   } catch { $('f-msg').textContent = 'Faucet unreachable.'; }
 });
@@ -161,6 +163,7 @@ $('b-faucet').onclick = (e) => busy(e.target, async () => {
     const r = await fetch(`${BASE.relay}/faucet`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: vault }) });
     const j = await r.json();
     $('b-msg').textContent = j.txhash ? `Sent ${j.amount}. It shows up in a few seconds.` : j.error || `Relayer error ${r.status}`;
+    if (j.txhash) note({ dir: 'in', title: `Received ${j.amount}`, sub: `Test tokens · ${BASE.name}`, url: BASE.explorer && BASE.explorer + j.txhash });
     if (j.txhash) setTimeout(baseBalance, 5000);
   } catch { $('b-msg').textContent = 'Relayer unreachable.'; }
 });
@@ -218,7 +221,7 @@ $('review-go').onclick = (e) => busy(e.target, async () => {
 });
 
 $('sign').onclick = (e) => busy(e.target, async () => {
-  const { to } = pending;
+  const { to } = pending, what = $('v-amount').textContent;
   const facts = (rows) => $('res-facts').replaceChildren(...rows.map(([k, v]) => {
     const tr = document.createElement('tr');
     const td = Object.assign(document.createElement('td'), { className: 'addr' });
@@ -240,6 +243,7 @@ $('sign').onclick = (e) => busy(e.target, async () => {
       if (!rc) throw new Error(`Sent but not seen in a block yet. Hash ${j.txhash}`);
       if (rc.status !== '0x1') throw new Error(`The vault refused it. Hash ${j.txhash}`);
       localStorage.setItem(SEEN, JSON.stringify([...new Set([to, ...seen()])].slice(0, 50)));
+      note({ dir: 'out', title: `Sent ${what}`, sub: `to ${short(to)} · ${p.net.name}`, url: p.net.explorer && p.net.explorer + j.txhash });
       $('res-title').textContent = 'Sent with a post-quantum signature';
       facts([['Transaction', p.net.explorer ? p.net.explorer + j.txhash : j.txhash], ['Block', String(BigInt(rc.blockNumber))], ['Gas used', String(BigInt(rc.gasUsed))],
         ['Signature', 'ML-DSA-44, 2,420 bytes'], ...(j.deployTx ? [['Vault deployed', j.deployTx]] : [])]);
@@ -254,6 +258,7 @@ $('sign').onclick = (e) => busy(e.target, async () => {
     if (!done) throw new Error(`Sent but not seen in a block yet. Hash ${res.txhash}`);
     if (done.code) throw new Error(done.raw_log);
     localStorage.setItem(SEEN, JSON.stringify([...new Set([to, ...seen()])].slice(0, 50)));
+    note({ dir: 'out', title: `Sent ${what}`, sub: `to ${short(to)} · ${NET.name}`, url: `${NET.api}/cosmos/tx/v1beta1/txs/${done.txhash}` });
     $('res-title').textContent = 'Sent with a post-quantum signature';
     facts([['Transaction', done.txhash], ['Block', done.height], ['Gas used', done.gas_used], ['Size', `${tx.length} bytes`]]);
   } catch (x) {
@@ -262,5 +267,46 @@ $('sign').onclick = (e) => busy(e.target, async () => {
   }
   show('result');
 });
+
+// --- receive: the address as text and as a QR code
+const short = (a) => `${a.slice(0, 10)}…${a.slice(-6)}`;
+function receive(chain) {
+  const a = chain === 'cosmos' ? acc.address : vault;
+  $('rx-cosmos').classList.toggle('on', chain === 'cosmos'); $('rx-evm').classList.toggle('on', chain !== 'cosmos');
+  $('rx-evm').hidden = !BASE.factory;
+  $('rx-addr').textContent = a;
+  $('rx-note').textContent = chain === 'cosmos'
+    ? `Only ${NET.denom} on ${NET.name}. Coins sent from another chain or exchange are lost.`
+    : `ETH or tokens on ${EVMS.map((c) => c.name).join(', ')}: the same address on each. Test assets only.`;
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', qr(a).flatMap((row, y) => row.map((v, x) => (v ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join(''));
+  $('rx-qr').replaceChildren(path);
+  show('receive');
+}
+$('go-receive').onclick = () => receive('cosmos');
+$('rx-cosmos').onclick = () => receive('cosmos');
+$('rx-evm').onclick = () => receive('evm');
+$('rx-copy').onclick = (e) => { const b = e.currentTarget; navigator.clipboard.writeText($('rx-addr').textContent).then(() => copied(b)); };
+$('go-send').onclick = () => { $('to').focus(); $('to').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+
+// --- activity: what this browser sent and asked the faucets for (kept in this browser only)
+const activity = () => JSON.parse(localStorage.getItem(ACT) || '[]');
+const ago = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(t).toLocaleDateString(); };
+function note(e) { localStorage.setItem(ACT, JSON.stringify([{ t: Date.now(), ...e }, ...activity()].slice(0, 50))); renderActivity(); }
+function renderActivity() {
+  const list = activity();
+  $('act-empty').hidden = list.length > 0;
+  $('act').replaceChildren(...list.slice(0, 8).map((e) => {
+    const li = Object.assign(document.createElement('li'), { className: `act-item ${e.dir}` });
+    const ico = Object.assign(document.createElement('span'), { className: 'act-ico', textContent: e.dir === 'in' ? '↓' : '↑' });
+    const body = document.createElement('div');
+    body.append(Object.assign(document.createElement('p'), { className: 'act-title', textContent: e.title }),
+      Object.assign(document.createElement('p'), { className: 'act-sub', textContent: `${e.sub} · ${ago(e.t)}` }));
+    li.append(ico, body);
+    if (e.url) li.append(Object.assign(document.createElement('a'), { href: e.url, textContent: 'View', rel: 'noopener', target: '_blank', className: 'act-link' }));
+    return li;
+  }));
+}
+renderActivity();
 
 lock();

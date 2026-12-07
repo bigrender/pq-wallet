@@ -19,6 +19,7 @@
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3 3.6 6 7 6 10.3a6 6 0 0 1-12 0c0-3.3 3-6.7 6-10.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-recv" viewBox="0 0 24 24"><path d="M17 7 7 17M15 17H7V9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m11.2 10.8 8.3-8.3M16.5 5.5l2.5 2.5M14.5 7.5l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -117,6 +118,7 @@
         </div>
         <div class="addr-row"><span class="chip"><i class="dot c-cosmos"></i>Cosmos</span><p class="addr" id="addr"></p><button id="copy" class="icon-btn copy" title="Copy" aria-label="Copy Cosmos address"><svg class="a"><use href="#i-copy"/></svg><svg class="b"><use href="#i-check"/></svg></button></div>
         <div class="addr-row" id="vault-row"><span class="chip"><i class="dot c-evm"></i>EVM vault</span><p class="addr" id="vault"></p><button id="b-copy" class="icon-btn copy" title="Copy" aria-label="Copy vault address"><svg class="a"><use href="#i-copy"/></svg><svg class="b"><use href="#i-check"/></svg></button></div>
+        <div class="actions"><button id="go-send" class="act-btn"><span><svg><use href="#i-send"/></svg></span>Send</button><button id="go-receive" class="act-btn"><span><svg><use href="#i-recv"/></svg></span>Receive</button></div>
       </div>
 
       <div class="card assets">
@@ -156,6 +158,11 @@
         <p class="err" id="s-err"></p>
         <button id="review-go" class="primary big full">Review</button>
       </div>
+      <div class="card activity">
+        <div class="card-head"><h2>Activity</h2><span class="tag">This browser</span></div>
+        <ul id="act" class="act-list"></ul>
+        <p class="note" id="act-empty">Nothing yet. Transfers you send and test coins you ask for show up here.</p>
+      </div>
       <div class="card pq">
         <div class="pq-head"><span class="mark"><svg><use href="#i-shield"/></svg></span><div><h2>Post-quantum protection</h2><p class="acct-sub">Active on every account</p></div></div>
         <ul class="checks">
@@ -167,6 +174,19 @@
         <p class="fine">Experimental and not audited. Test networks only.</p>
       </div>
     </div>
+  </div>
+</section>
+
+<section id="receive" hidden>
+  <div class="sheet narrow center">
+    <p class="eyebrow"><i></i>Receive</p>
+    <h1>Your address</h1>
+    <div class="seg"><button id="rx-cosmos" class="on">Cosmos</button><button id="rx-evm">EVM vault</button></div>
+    <div class="qr-box"><svg id="rx-qr" viewBox="0 0 41 41" role="img" aria-label="QR code of the address"></svg></div>
+    <p class="addr rx-addr" id="rx-addr"></p>
+    <p class="note" id="rx-note"></p>
+    <button id="rx-copy" class="primary big full copy"><svg class="a"><use href="#i-copy"/></svg><svg class="b"><use href="#i-check"/></svg>Copy address</button>
+    <button class="back-main ghost big full">Back</button>
   </div>
 </section>
 
