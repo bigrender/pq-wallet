@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 http://localhost:8546 http://localhost:1319 https://testnet-api.shieldagent.net https://sepolia.base.org; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:1317 http://localhost:8546 http://localhost:1319 https://testnet-api.shieldagent.net https://sepolia.base.org https://sepolia.optimism.io https://sepolia-rollup.arbitrum.io; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Post-quantum wallet · ShieldAgent</title>
 <link rel="icon" href="data:,">
@@ -18,7 +18,7 @@
 
 <section id="intro" hidden>
   <h1>A wallet that signs with post-quantum keys</h1>
-  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). On Base, your coins sit in a vault contract that moves them only with an ML-DSA-44 signature. This wallet makes both from one recovery phrase, in your browser, and your keys never leave this page. On our Cosmos testnet even the validator signs every block with ML-DSA-65.</p>
+  <p class="lead">Cosmos chains can now accept post-quantum signatures (ML-DSA-65, NIST FIPS 204). On Base, OP and Arbitrum, your coins sit in a vault contract that moves them only with an ML-DSA-44 signature. This wallet makes both from one recovery phrase, in your browser, and your keys never leave this page. On our Cosmos testnet even the validator signs every block with ML-DSA-65.</p>
   <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
   <div class="two">
     <div class="tile"><h2>What ML-DSA protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
@@ -67,14 +67,15 @@
     <p class="big" id="bal">…</p>
   </div>
   <div class="tile" id="base" hidden>
-    <p class="label">Base vault <span class="badge">ML-DSA-44 · post-quantum</span></p>
+    <p class="label">EVM vault <span class="badge">ML-DSA-44 · post-quantum</span></p>
+    <label id="b-net-l">Network<select id="b-net"></select></label>
     <p class="addr" id="vault"></p>
     <p class="muted" id="b-state"></p>
     <div class="row"><button id="b-copy">Copy address</button><button id="b-refresh">Refresh</button><button id="b-faucet">Get test tokens</button></div>
     <p class="muted" id="b-msg"></p>
     <p class="label">Balance</p>
     <p class="big" id="b-bal">…</p>
-    <p class="muted">A contract that holds ETH and tokens and moves them only with your ML-DSA-44 signature. Send only test assets on this network to it.</p>
+    <p class="muted">A contract that holds ETH and tokens and moves them only with your ML-DSA-44 signature. Same address on every network listed. Send only test assets to it.</p>
   </div>
   <div class="tile">
     <h2>Send</h2>

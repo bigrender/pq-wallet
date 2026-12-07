@@ -87,6 +87,8 @@ try {
     const acc2 = evm.evmAccount(WORDS, { index: 1 });
     const blob2 = evm.pkBlob(acc2.publicKey);
     const v2 = evm.vaultAddress({ factory: at.factory, verifier: at.verifier, blob: blob2 }).vault;
+    assert.equal((await post('/nope/faucet', { address: v2 })).error, 'not found');
+    assert.equal((await post('/constructor/faucet', { address: v2 })).error, 'not found');
     const f = await post('/base/faucet', { address: v2 });
     assert.ok(f.txhash, JSON.stringify(f));
     assert.match((await post('/base/faucet', { address: v2 })).error, /already/);

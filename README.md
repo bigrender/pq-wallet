@@ -38,7 +38,7 @@ Same as `cosmos-sdk/crypto/hd/mldsa65.go`: BIP39 mnemonic → BIP32 `m/44'/118'/
 
 It stops a quantum computer from working out a private key from a public key. One limit comes from the SDK's derivation, which this wallet must match: the ML-DSA-65 seed *is* the secp256k1 private key at `m/44'/118'/0'/0/i`. If the same phrase is also used in an ordinary secp256k1 wallet (Keplr, Leap, a Ledger) and that account ever sends a transaction, its public key is on-chain, and a quantum computer that recovers that secp256k1 key also has the ML-DSA seed. Use a phrase from this wallet only in this wallet. It also does not stop a stolen recovery phrase, signing a transfer you did not read, a lookalike address, a compromised dependency, timing side channels in JavaScript, or coins left on an old secp256k1 address. The wallet: keeps the phrase only encrypted (PBKDF2-SHA256 600,000 rounds, AES-256-GCM) in the browser, shows recipient, amount and fee before signing, warns when a recipient looks like a past one, loads no remote scripts (strict CSP), pins every dependency, and locks after 10 idle minutes.
 
-## EVM (Base): ML-DSA-44 vault
+## EVM (Base, OP, Arbitrum): ML-DSA-44 vault
 
 EVM accounts can only sign with secp256k1, so the post-quantum key lives in a contract: `evm/src/PQVault.sol` holds ETH and any ERC-20 and moves them only when `execute(to, value, data, deadline, signature)` carries an ML-DSA-44 signature by its owner key. The signature is checked on-chain by Fireblocks' [evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT, standard FIPS 204, **not audited**; a git submodule pinned at `cca262b`). It covers chain id, vault address, nonce, target, value, calldata hash and deadline, so a signature cannot be replayed, moved to another chain or vault, or changed. Anyone may submit a signed call (a relayer pays the gas); it can only do what the owner signed.
 
@@ -56,16 +56,18 @@ Key: `src/evm.js` derives the ML-DSA-44 seed with SLIP-0010's hardened-only HMAC
 
 Measured on anvil: one ML-DSA-44 verification 1.22M gas; deploying a vault (key data 20,545 bytes + vault) 4.86M gas once; an ETH or token send 1.33-1.35M gas (an ordinary ETH transfer is 21,000). Signature 2,420 bytes, public key 1,312 bytes.
 
-Live on Base Sepolia (testnet, chain 84532) since 2026-12-07, in the wallet at https://wallet.shieldagent.net:
+Live on three Ethereum L2 testnets since 2026-12-07, in the wallet at https://wallet.shieldagent.net: Base Sepolia (84532), OP Sepolia (11155420) and Arbitrum Sepolia (421614). The contracts were created from the same key at the same nonces, so they have the same addresses on all three, and a vault has one address everywhere (`testnet/base-deploy.mjs` refuses to deploy at any other nonce). A signature still names its chain, so it cannot be replayed on another one.
 
-| Contract | Address |
+| Contract | Address (all three chains) |
 |---|---|
-| Verifier (Fireblocks, unaudited) | [0xb12e729bEb8E52e361C9e7250bDC8E960d8511Ba](https://sepolia.basescan.org/address/0xb12e729bEb8E52e361C9e7250bDC8E960d8511Ba) |
-| Vault factory | [0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb](https://sepolia.basescan.org/address/0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb) |
-| tUSDC (test token, no value) | [0x886fd32274Ea22B12638e45Fd8fa85252a88CC85](https://sepolia.basescan.org/address/0x886fd32274Ea22B12638e45Fd8fa85252a88CC85) |
-| tUSDT (test token, no value, USDT-style `transfer`) | [0x92347da5B04ed6ABf61541bf0E531bBEcDc77aD3](https://sepolia.basescan.org/address/0x92347da5B04ed6ABf61541bf0E531bBEcDc77aD3) |
+| Verifier (Fireblocks, unaudited) | `0xb12e729bEb8E52e361C9e7250bDC8E960d8511Ba` |
+| Vault factory | `0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb` |
+| tUSDC (test token, no value) | `0x886fd32274Ea22B12638e45Fd8fa85252a88CC85` |
+| tUSDT (test token, no value, USDT-style `transfer`) | `0x92347da5B04ed6ABf61541bf0E531bBEcDc77aD3` |
 
-The testnet relayer (`testnet/base-relay.mjs`, address `0xF4EEA05b362aE7c105cf83aBba683e84d3f4055F`) pays the gas and hands out test tokens, with daily limits. `test/e2e-live.mjs` runs the whole flow against these contracts: new wallet, test tokens, a tUSDC send that deploys the vault on the way. Not on Base mainnet: that waits for an external audit.
+Explorers: [Base Sepolia](https://sepolia.basescan.org/address/0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb) · [OP Sepolia](https://sepolia-optimism.etherscan.io/address/0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb) · [Arbitrum Sepolia](https://sepolia.arbiscan.io/address/0x81DdfDA2e332b208C1f99ED6Ab1F9b71583220Fb)
+
+The testnet relayer (`testnet/base-relay.mjs`, one process for all chains, address `0xF4EEA05b362aE7c105cf83aBba683e84d3f4055F`) pays the gas and hands out test tokens, with daily limits per chain. `test/e2e-live.mjs` runs the whole flow on each chain: new wallet, test tokens, a tUSDC send that deploys the vault on the way. Not on any mainnet: that waits for an external audit.
 
 Not done yet: gas refunds to the relayer. NFTs sent with `safeTransferFrom` are refused (no receiver hooks).
 

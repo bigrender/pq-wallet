@@ -21,7 +21,7 @@ export async function startEvm(port) {
 export async function startRelayer({ url, at }, port) {
   const dir = mkdtempSync(`${tmpdir()}/relay-`);
   writeFileSync(`${dir}/key`, '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a'); // anvil's public test account #2
-  writeFileSync(`${dir}/cfg.json`, JSON.stringify({ rpc: url, chainId: 31337, factory: at.factory, verifier: at.verifier, tUSDC: at.tUSDC, tUSDT: at.tUSDT, state: `${dir}/state.json`, port }));
+  writeFileSync(`${dir}/cfg.json`, JSON.stringify({ state: `${dir}/state.json`, port, chains: { base: { rpc: url, chainId: 31337, factory: at.factory, verifier: at.verifier, tUSDC: at.tUSDC, tUSDT: at.tUSDT } } }));
   const relayer = spawn('node', [new URL('../testnet/base-relay.mjs', import.meta.url).pathname], { env: { ...process.env, RELAY_CONFIG: `${dir}/cfg.json`, CREDENTIALS_DIRECTORY: dir } });
   relayer.stderr.on('data', (d) => process.stderr.write(d));
   await new Promise((ok, fail) => { relayer.stdout.once('data', ok); relayer.once('exit', (c) => fail(new Error(`relayer exited with ${c}`))); });
