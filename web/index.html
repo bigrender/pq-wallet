@@ -22,7 +22,7 @@
   <div class="warn"><strong>Experimental. Testnet only.</strong> Not audited. Do not put real funds in it.</div>
   <div class="two">
     <div class="tile"><h2>What ML-DSA protects</h2><ul><li>A quantum computer cannot work out your private key from your public key.</li></ul></div>
-    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li><li>Bugs in the Base vault contract or its verifier: neither is audited yet.</li></ul></div>
+    <div class="tile"><h2>What it does not protect</h2><ul><li>A stolen recovery phrase.</li><li>Signing a transfer you did not read.</li><li>A lookalike address pasted by a scammer.</li><li>Coins still on an old secp256k1 address.</li><li>The same phrase used in another wallet such as Keplr (see below).</li><li>Bugs in the Base vault contract or its verifier: neither is audited yet.</li></ul></div>
   </div>
   <div class="row"><button id="go-create" class="primary">Create a wallet</button><button id="go-restore">Restore from phrase</button></div>
 </section>
@@ -30,6 +30,7 @@
 <section id="create" hidden>
   <h1>Your recovery phrase</h1>
   <p class="lead">Write these 24 words on paper, in order. Anyone who has them owns the wallet. Never type them into a website, a chat or an email.</p>
+  <div class="warn"><strong>Use this phrase only in this wallet.</strong> Cosmos derives the ML-DSA-65 key from the ordinary secp256k1 key at the same path. If another wallet such as Keplr uses that key, its public key goes on-chain, and a quantum computer that breaks it also gets your ML-DSA-65 key.</div>
   <ol id="words" class="words"></ol>
   <label class="check"><input type="checkbox" id="wrote"> I wrote the 24 words on paper.</label>
   <label>Password for this browser (12+ characters)<input type="password" id="c-pass" autocomplete="new-password"></label>
@@ -41,6 +42,7 @@
 <section id="restore" hidden>
   <h1>Restore from your recovery phrase</h1>
   <p class="lead">The same phrase gives the same address as the Cosmos command-line wallet with ML-DSA-65.</p>
+  <div class="warn"><strong>Do not restore a phrase you also use in Keplr or another secp256k1 wallet.</strong> Cosmos derives the ML-DSA-65 key from the secp256k1 key at the same path, so that key's exposure would expose this one too. Create a new phrase instead.</div>
   <label>Recovery phrase<textarea id="r-words" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
   <label>Password for this browser (12+ characters)<input type="password" id="r-pass" autocomplete="new-password"></label>
   <label>Repeat password<input type="password" id="r-pass2" autocomplete="new-password"></label>
